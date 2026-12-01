@@ -15,14 +15,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { path: keel }
       - name: Free disk
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
           docker image prune -af >/dev/null || true
-          df -h /
-      - uses: actions/setup-java@v4
+          sudo fallocate -l 8G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          nproc; free -m; df -h / /mnt
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - name: Fetch upstream source
         run: |
@@ -42,12 +43,11 @@ jobs:
       - name: Build GeckoView (prebuilt artifacts)
         run: cd src && ./mach build
       - name: Build Fenix release APK
-        env:
-          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx5g
         run: |
           cd src
-          ./mach gradle -p mobile/android/fenix :app:assembleRelease --no-daemon || \
-            (cd mobile/android/fenix && ./gradlew :app:assembleRelease --no-daemon)
+          (while sleep 60; do free -m | sed -n 2,3p | tr '\n' ' '; echo; done) &
+          ./mach gradle -p mobile/android/fenix :app:assembleRelease --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvm.options=-Xmx2g
           find . -path '*fenix*' -name '*.apk' -newer mozconfig | tee /tmp/apks
       - uses: actions/upload-artifact@v4
         with:
