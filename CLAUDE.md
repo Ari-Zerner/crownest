@@ -45,3 +45,13 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   before any Keel features. Measure build time (`build-time`).
 - Then the trail + tab management MVP; then Ask Keel.
 - Importing Chrome: tabs/bookmarks (Ari has ~47 open tabs on the phone), passwords stay in 1Password.
+
+## State (2026-12-01)
+- Repo `Ari-Zerner/crownest` (private). CI (`.github/workflows/build.yml`) clones the upstream tag in `UPSTREAM`, runs
+  `rebrand.sh` (all CrowNest changes; each edit must match exactly, so upstream drift fails loudly), builds with
+  prebuilt GeckoView (`mozconfig`, artifact mode), uploads an unsigned arm64 release APK.
+- Package `com.arizerner.crownest`. Signing key `/root/.config/crownest-android/` (alias `browser`; cert SHA-256
+  44:E7:83:1D:…:4F:47). `sign.sh [RUN]` signs on the box; `publish.sh [RUN]` signs and publishes via ops's `app-download`.
+- Updater: `src/main/java/com/arizerner/crownest/Updater.kt`, checks https://download.arizerner.com/crownest/android/latest.json.
+- Play: Ari's other apps go to Play internal testing (#ops 5342); CrowNest stays self-updating but must be registered as
+  an outside-Play app before Android developer verification (Jan 2027): Ari's ✅ Tasks task 1034.
