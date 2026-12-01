@@ -1,0 +1,58 @@
+# Build Firefox for Android (Fenix) from an upstream release tag, with prebuilt GeckoView (artifact mode), arm64 only.
+# Output: an UNSIGNED release APK artifact; the box signs it (sign.sh) so the key never leaves the box.
+name: build
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: upstream mozilla-firefox/firefox tag
+        default: ''
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'patches/**', 'mozconfig']
+jobs:
+  fenix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: keel }
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
+          docker image prune -af >/dev/null || true
+          df -h /
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Fetch upstream source
+        run: |
+          TAG="${{ github.event.inputs.tag }}"; [ -n "$TAG" ] || TAG=$(cat keel/UPSTREAM)
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          git clone --depth 1 --branch "$TAG" https://github.com/mozilla-firefox/firefox.git src
+          du -sh src; df -h /
+      - name: Apply Keel patches
+        run: |
+          cd src
+          shopt -s nullglob
+          for p in ../keel/patches/*.patch; do echo "== $p"; git apply --whitespace=nowarn "$p"; done
+          cp ../keel/mozconfig mozconfig
+      - name: Bootstrap (artifact mode)
+        run: |
+          cd src
+          ./mach --no-interactive bootstrap --application-choice "GeckoView/Firefox for Android Artifact Mode"
+      - name: Build GeckoView (prebuilt artifacts)
+        run: cd src && ./mach build
+      - name: Build Fenix release APK
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx5g
+        run: |
+          cd src
+          ./mach gradle -p mobile/android/fenix :app:assembleRelease --no-daemon || \
+            (cd mobile/android/fenix && ./gradlew :app:assembleRelease --no-daemon)
+          find . -path '*fenix*' -name '*.apk' -newer mozconfig | tee /tmp/apks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fenix-unsigned
+          path: src/**/outputs/apk/**/*arm64*.apk
+          if-no-files-found: error
+          retention-days: 14

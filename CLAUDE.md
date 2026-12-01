@@ -1,0 +1,47 @@
+# browser: Keel's own web browser (a Firefox for Android fork with Keel built in)
+
+Ari's everyday browser, replacing Chrome, with Keel built in. Project started by ops 2026-12-01; this session owns it.
+
+## Ari's words (2026-12-01, keel-chat #ops)
+- 5282: "How hard would it be to just have a full-featured Keel browser? I was thinking it could also be nice to have help
+  with tab management, and there may well be other benefits in the future." (After login-browser's remote browser:
+  1Password couldn't see the real site, and a CAPTCHA appeared.)
+- 5284 (#general): shared https://alok.blog/superapp/ as relevant: apps merging into one AI-shaped "superapp"; the browser
+  is today's nearest thing.
+- 5288: "Login with the in-app browser makes sense, but for tab management etc I'd want a separate browser app." (In-app
+  login went to @keel-app; it's not this project's.) 5294: "I wanted to keep thinking through browser now".
+- 5297: "Keel can see everything except for incognito tabs (but doesn't need to look at everything, I expect this'll be a
+  lot of data) and this replaces Chrome as my everyday browser".
+- 5298: tapped **Fork Firefox** (over a small own browser on GeckoView). 5307: "Yes sync to computer".
+
+## Decided
+- **Fork Firefox for Android (Fenix, in mozilla-firefox/firefox `mobile/android/fenix`, MPL-2.0)** and add Keel. Own
+  name and icon (Mozilla's trademarks can't be used; name: ask Ari, see TODO below). Keel follows upstream releases
+  monthly (security), rebasing Keel's changes; keep them small and isolated so rebases stay cheap.
+- **Builds run in CI (GitHub Actions), never on the box** (2 vCPU / 4 GB; a Fenix build would OOM it). App code on GitHub
+  under Ari-Zerner, private by default (box rule). Note CI minutes: private repos on a free/Pro plan have a monthly
+  budget; a Fenix build is long. Measure the first build; if minutes bind, ask Ari (public repo = unlimited; it's an
+  MPL fork with no secrets, but private is Ari's default).
+- **Self-updating like Ari's other Android apps** (APP-DESIGN.md; keel-chat's android/ Updater + publish.sh is the model).
+  Sign with its own key in /root/.config/<name>-android/ (never print).
+- **Sync to the computer:** Firefox Sync (Mozilla account) for tabs/history/bookmarks; Ari uses Firefox (or the same fork,
+  if a desktop build is ever worth it) on the computer. A desktop Keel WebExtension can add the Keel features there later.
+- **What Keel sees:** everything except private (incognito) tabs, which never leave the phone. The app sends the box a
+  light trail all the time (URL, title, time, open tabs/groups, tab events), and page text only on demand (Ari asks, or a
+  Keel job needs it). Ari: "doesn't need to look at everything". Stored private to this project, like the journal: root-only
+  under /var/lib/<name> (or this project's private/), only this session reads it; other sessions ask this one. Never in
+  what-claude-did beyond counts.
+- **Keel features (first ideas from ops's sketch; refine with Ari):** tab management (group by topic, sweep stale tabs to a
+  saved list or Ari's reader app, "what was I doing in these 12?"), ask Keel about a page / hand Keel a tab ("buy this",
+  "add this event", "save this recipe": route to the owning session), Keel acting in a tab while Ari watches with Ari's real
+  logins, Share login with Keel (as in @keel-app's in-app login, into login-browser's profiles), browsing as memory.
+- **Talking to the box:** reuse keel-chat's patterns (passkey/device key, hub endpoints) or its own small hub; security-
+  relevant pieces (new public endpoints, sign-in, what's exposed) go to ops for review before they ship. New public hosts
+  need Ari's OK (ops runs Caddy/DNS).
+
+## Open / next
+- Name: ask Ari (ops offered options in #ops).
+- Spike first: get an unmodified Fenix build green in CI under the new name, installable on Ari's phone with self-update,
+  before any Keel features. Measure build time (`build-time`).
+- Then the trail + tab management MVP; then Ask Keel.
+- Importing Chrome: tabs/bookmarks (Ari has ~47 open tabs on the phone), passwords stay in 1Password.
