@@ -9,7 +9,7 @@ on:
         default: ''
   push:
     branches: [main]
-    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'patches/**', 'mozconfig']
+    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'rebrand.sh', 'src/**', 'mozconfig']
 jobs:
   fenix:
     runs-on: ubuntu-latest
@@ -30,11 +30,10 @@ jobs:
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           git clone --depth 1 --branch "$TAG" https://github.com/mozilla-firefox/firefox.git src
           du -sh src; df -h /
-      - name: Apply Keel patches
+      - name: Apply CrowNest changes
         run: |
           cd src
-          shopt -s nullglob
-          for p in ../keel/patches/*.patch; do echo "== $p"; git apply --whitespace=nowarn "$p"; done
+          ../keel/rebrand.sh
           cp ../keel/mozconfig mozconfig
       - name: Bootstrap (artifact mode)
         run: |
@@ -52,7 +51,7 @@ jobs:
           find . -path '*fenix*' -name '*.apk' -newer mozconfig | tee /tmp/apks
       - uses: actions/upload-artifact@v4
         with:
-          name: fenix-unsigned
+          name: crownest-unsigned
           path: src/**/outputs/apk/**/*arm64*.apk
           if-no-files-found: error
           retention-days: 14
