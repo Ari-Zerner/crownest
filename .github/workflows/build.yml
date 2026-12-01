@@ -26,7 +26,10 @@ jobs:
             /usr/lib/google-cloud-sdk /usr/share/az_* /opt/pipx
           docker system prune -af >/dev/null 2>&1 || true
           sudo swapoff -a || true; sudo rm -f /mnt/swapfile /swapfile
-          nproc; free -m; df -h / /mnt
+          sudo fallocate -l 8G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile >/dev/null && sudo swapon /swapfile
+          mkdir -p ~/.gradle && printf '%s\n' 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -XX:+UseParallelGC' \
+            'org.gradle.workers.max=2' 'kotlin.daemon.jvm.options=-Xmx2g' 'org.gradle.parallel=false' > ~/.gradle/gradle.properties
+          nproc; free -m; df -h /
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - name: Fetch upstream source
@@ -45,13 +48,14 @@ jobs:
           cd src
           ./mach --no-interactive bootstrap --application-choice "GeckoView/Firefox for Android Artifact Mode"
       - name: Build GeckoView (prebuilt artifacts)
-        run: cd src && ./mach build && df -h / && du -sh ~/.mozbuild objdir-android
+        run: |
+          (while sleep 60; do echo "MON $(free -m | sed -n 2,3p | tr -s ' ' | tr '\n' ' ') | $(df -h / | tail -1)"; done) &
+          cd src && ./mach build && df -h / && du -sh ~/.mozbuild objdir-android
       - name: Build Fenix release APK
         run: |
           cd src
-          (while sleep 60; do echo "$(free -m | sed -n 2p) | $(df -h / | tail -1)"; done) &
-          ./mach gradle -p mobile/android/fenix :app:assembleRelease --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvm.options=-Xmx2g
+          (while sleep 60; do echo "MON $(free -m | sed -n 2,3p | tr -s ' ' | tr '\n' ' ') | $(df -h / | tail -1)"; done) &
+          ./mach gradle -p mobile/android/fenix :app:assembleRelease
           find . -path '*fenix*' -name '*.apk' -newer mozconfig | tee /tmp/apks
       - uses: actions/upload-artifact@v4
         with:
