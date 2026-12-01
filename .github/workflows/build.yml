@@ -19,9 +19,13 @@ jobs:
         with: { path: keel }
       - name: Free disk
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
-          docker image prune -af >/dev/null || true
-          sudo fallocate -l 8G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/lib/node_modules \
+            /usr/local/lib/android /opt/hostedtoolcache /usr/local/share/boost /usr/local/share/powershell \
+            /usr/local/julia* /opt/microsoft /opt/google /opt/az /usr/share/miniconda /usr/local/share/chromium \
+            /usr/lib/google-cloud-sdk /usr/share/az_* /opt/pipx
+          docker system prune -af >/dev/null 2>&1 || true
+          sudo swapoff -a || true; sudo rm -f /mnt/swapfile /swapfile
           nproc; free -m; df -h / /mnt
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
@@ -41,11 +45,11 @@ jobs:
           cd src
           ./mach --no-interactive bootstrap --application-choice "GeckoView/Firefox for Android Artifact Mode"
       - name: Build GeckoView (prebuilt artifacts)
-        run: cd src && ./mach build
+        run: cd src && ./mach build && df -h / && du -sh ~/.mozbuild objdir-android
       - name: Build Fenix release APK
         run: |
           cd src
-          (while sleep 60; do free -m | sed -n 2,3p | tr '\n' ' '; echo; done) &
+          (while sleep 60; do echo "$(free -m | sed -n 2p) | $(df -h / | tail -1)"; done) &
           ./mach gradle -p mobile/android/fenix :app:assembleRelease --no-daemon --max-workers=2 \
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvm.options=-Xmx2g
           find . -path '*fenix*' -name '*.apk' -newer mozconfig | tee /tmp/apks
