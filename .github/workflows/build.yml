@@ -57,12 +57,13 @@ jobs:
           (while sleep 60; do echo "MON $(free -m | sed -n 2,3p | tr -s ' ' | tr '\n' ' ') | $(df -h / | tail -1)"; done) &
           NOLINT="-x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease"
           # Phase 1: compile everything (Kotlin daemon + Gradle at 3 GB each).
-          ./mach gradle -p mobile/android/fenix :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac $NOLINT
+          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1536m" \
+            :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac $NOLINT
           # Phase 2: free the compilers' memory, then shrink/package with R8 in one 6 GB Gradle (R8 OOMed at 3 GB).
           ./mach gradle -p mobile/android/fenix --stop || true
           pkill -f KotlinCompileDaemon || true; sleep 5; free -m
-          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC/' ~/.gradle/gradle.properties
-          ./mach gradle -p mobile/android/fenix :app:assembleRelease $NOLINT
+          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1536m" \
+            :app:assembleRelease $NOLINT
           find . -path '*fenix*' -name '*.apk' -newer mozconfig | tee /tmp/apks
       - uses: actions/upload-artifact@v4
         with:
