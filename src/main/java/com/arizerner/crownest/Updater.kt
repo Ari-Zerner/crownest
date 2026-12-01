@@ -29,7 +29,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object Updater {
-    const val UPDATE_HOST = "https://crownest.arizerner.com"
+    const val UPDATE_HOST = "https://download.arizerner.com/crownest"
     private const val LATEST = "$UPDATE_HOST/android/latest.json"
     private const val CHECK_EVERY = 30 * 60 * 1000L
     private const val INSTALL_DELAY = 2 * 60 * 1000L
