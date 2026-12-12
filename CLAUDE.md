@@ -87,5 +87,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - Next: the trail + tab management MVP, design in `DESIGN-tabs.md` (Ari tapped "Build it", #browser 6633, on the plan
   naming crownest.arizerner.com, what's sent, and keeping history until Ari says otherwise). Box side is `hub/` (tests: `hub/test_hub.py`),
   with ops for review 2026-12-13 UTC; ops runs `hub/install.sh`. Phone side is `trail/` (package
-  `com.arizerner.crownest.trail`, wired in by rebrand.sh; `trail/test` runs in CI before each build). Idle until paired: `crownest-tabs pair`. `upstream-check` (daily timer, via ops)
+  `com.arizerner.crownest.trail`, wired in by rebrand.sh; `trail/test` runs in CI before each build). Idle until paired: `crownest-tabs pair`. Root re-checks every
+  phone signature in `ingest`, so the web side is only a mailbox (@ops's review). To do with the next phone change: split a batch
+  that would pass the hub's 1 MB limit (500 visits with very long addresses), or that phone's syncs would stick. `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.

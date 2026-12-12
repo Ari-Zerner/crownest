@@ -9,7 +9,10 @@
   crownest-tabs closed                    lists of tabs Keel closed;  reopen LIST queues them to open again
   crownest-tabs unpair DEVICE
   crownest-tabs ingest                    store what the web side received (run by crownest-tabs-ingest.path)"""
-import argparse, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time
+import argparse, base64, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 ROOT = os.environ.get('CROWNEST_STATE', '/var/lib/crownest-trail')
 URL = os.environ.get('CROWNEST_URL', 'https://crownest.arizerner.com')
@@ -91,8 +94,28 @@ def store_pair(c, d):
     return True
 
 
+def opened(c, m):
+    """The phone's own words: (device, time, data) if its key signed exactly this, else None. The web side's word isn't enough."""
+    dev, stamp = m['device'], m['time']
+    if not (isinstance(dev, str) and isinstance(stamp, str) and re.fullmatch(r'[0-9]{13}', stamp, re.ASCII)):
+        return None
+    row = c.execute('SELECT key FROM devices WHERE id=?', (dev,)).fetchone()
+    if not row:
+        return None
+    body = base64.b64decode(m['body'], validate=True)
+    msg = f'POST\n/v1/sync\n{dev}\n{stamp}\n{hashlib.sha256(body).hexdigest()}'.encode()
+    try:
+        serialization.load_der_public_key(base64.b64decode(row['key'])).verify(base64.b64decode(m['sig'], validate=True), msg, ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature:
+        return None
+    return dev, int(stamp), json.loads(body)
+
+
 def store_sync(c, m):
-    dev, t, d = m['device'], m['time'], m['data']
+    got = opened(c, m)
+    if not got:
+        return log('sync refused: not signed by a paired phone')
+    dev, t, d = got
     if c.execute('UPDATE devices SET last=? WHERE id=? AND last<?', (t, dev, t)).rowcount != 1:
         return log('sync refused: unknown phone or repeat')
     counts = []

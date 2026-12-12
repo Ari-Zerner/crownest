@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """End to end: a fake phone against the real server and the real CLI, in a temp folder. Localhost only."""
-import base64, hashlib, json, os, pathlib, re, socket, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import base64, hashlib, http.client, json, os, pathlib, re, socket, sqlite3, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -21,7 +21,7 @@ def cli(*a, ok=True):
     return p.stdout
 
 
-def http(path, body=None, hdr={}):
+def call(path, body=None, hdr={}):
     try:
         with urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{PORT}{path}', data=body, headers=hdr), timeout=10) as r:
             return r.status, r.read()
@@ -40,14 +40,21 @@ class Phone:
         s.id = hashlib.sha256(s.pub.encode()).hexdigest()[:32]
 
     def pair(s, code):
-        return http('/v1/pair', json.dumps({'code': code, 'key': s.pub, 'name': 'Pixel'}).encode())[0]
+        return call('/v1/pair', json.dumps({'code': code, 'key': s.pub, 'name': 'Pixel'}).encode())[0]
+
+    def spooled(s, data, t):
+        # What the web side would put in the spool for this request.
+        b = json.dumps(data).encode()
+        msg = f'POST\n/v1/sync\n{s.id}\n{t}\n{hashlib.sha256(b).hexdigest()}'.encode()
+        return {'device': s.id, 'time': str(t), 'sig': base64.b64encode(s.k.sign(msg, ec.ECDSA(hashes.SHA256()))).decode(),
+                'body': base64.b64encode(b).decode()}
 
     def sync(s, data, stamp=None, tamper=False):
         clock[0] += 1
         t, b = str(stamp or clock[0]), json.dumps(data).encode()
         msg = f'POST\n/v1/sync\n{s.id}\n{t}\n{hashlib.sha256(b).hexdigest()}'.encode()
         sig = base64.b64encode(s.k.sign(msg, ec.ECDSA(hashes.SHA256()))).decode()
-        c, r = http('/v1/sync', b + b' ' if tamper else b, {'X-Device': s.id, 'X-Time': t, 'X-Sig': sig})
+        c, r = call('/v1/sync', b + b' ' if tamper else b, {'X-Device': s.id, 'X-Time': t, 'X-Sig': sig})
         return c, json.loads(r)
 
 
@@ -64,13 +71,13 @@ srv = subprocess.Popen([sys.executable, HERE / 'server.py'], env=ENV, stdout=ope
 try:
     for _ in range(50):
         try:
-            http('/pair')
+            call('/pair')
             break
         except OSError:
             time.sleep(.1)
-    c, page = http('/pair')
+    c, page = call('/pair')
     assert c == 200 and b'intent://pair' in page
-    assert http('/')[0] == http('/v1/sync')[0] == 404
+    assert call('/')[0] == call('/v1/sync')[0] == 404
 
     # Pairing: a code works once, unknown and expired ones never, and the answer never says which.
     A, B = Phone(), Phone()
@@ -79,7 +86,7 @@ try:
     assert (B.pair('x' * 32), A.pair(first), B.pair(first)) == (202, 202, 202)
     cli('ingest')
     assert set(json.load(open(R / 'pub/devices.json'))) == {A.id}
-    assert http('/v1/pair', b'{"code":"short"}')[0] == 400
+    assert call('/v1/pair', b'{"code":"short"}')[0] == 400
     late = new_code()
     q = sqlite3.connect(R / 'private/trail.db')
     q.execute('UPDATE codes SET expires=1 WHERE used=0')
@@ -125,18 +132,36 @@ try:
     assert (back['do'], back['urls']) == ('open', ['https://a.example/x'])
 
     # Limits, broken spool files, a planted symlink, and a repeat that gets past a restarted web process.
-    assert A.sync({'visits': 'x' * 1_000_001})[0] == 413
+    # Only the headers are sent: the refusal comes before the body is read, so sending it would race the hang-up.
+    h = http.client.HTTPConnection('127.0.0.1', PORT, timeout=10)
+    h.putrequest('POST', '/v1/sync')
+    for k, v in {'X-Device': A.id, 'X-Time': str(clock[0] + 1), 'X-Sig': 'x', 'Content-Length': '1000001'}.items():
+        h.putheader(k, v)
+    h.endheaders()
+    assert h.getresponse().status == 413
+    h.close()
     (R / 'spool/1-sync-x.json').write_text('{')
     os.symlink('/etc/passwd', R / 'spool/2-sync-x.json')
     cli('ingest')
     assert not os.listdir(R / 'spool') and os.path.exists('/etc/passwd')
     A.sync({'tabs': []})
     cli('ingest')
-    (R / 'spool/3-sync-x.json').write_text(json.dumps({'device': A.id, 'time': clock[0] - 1, 'data': {'tabs': tabs}}))
-    cli('ingest')
-    assert json.loads(cli('tabs', '--json')) == []
+    def drop(m):
+        (R / 'spool/3-sync-x.json').write_text(json.dumps(m))
+        cli('ingest')
+        return len(json.loads(cli('tabs', '--json')))
+    assert drop(A.spooled({'tabs': tabs}, clock[0] - 1)) == 0
+
+    # A broken-into web side can't invent syncs: root wants the phone's signature over this body and time.
+    good = A.spooled({'tabs': tabs}, clock[0] + 1)
+    forged = {**B.spooled({'tabs': tabs}, clock[0] + 1), 'device': A.id}
+    for m in (forged, {**good, 'time': str(clock[0] + 2)}, {**good, 'time': 'zzz'}, {**good, 'time': clock[0] + 1}, {**good, 'sig': ''},
+              {**good, 'body': base64.b64encode(b'{"tabs":[1]}').decode()}, {'device': A.id, 'time': clock[0] + 1, 'data': {'tabs': tabs}}):
+        assert drop(m) == 0, m
+    assert drop(good) == 2   # the same request, untouched, is stored
+    clock[0] += 1
     for _ in range(25):
-        z = http('/v1/pair', b'{}')[0]
+        z = call('/v1/pair', b'{}')[0]
     assert z == 429
     cli('unpair', A.id[:8])
     assert A.sync({})[0] == 401

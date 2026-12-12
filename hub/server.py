@@ -2,7 +2,7 @@
 """CrowNest's hub, web side (crownest.arizerner.com). Runs unprivileged and can only:
   - read PUB (root-written): devices.json (paired phones' public keys), commands.json (what each phone should do next)
   - write SPOOL: one file per accepted request, which root's `crownest-tabs ingest` moves into a root-only database
-So this process never holds the browsing trail: a break-in here sees only what arrives while it lasts.
+So this process never holds the browsing trail, and root checks every signature again before storing: it's only a mailbox.
 
   GET  /pair     a static page whose button opens CrowNest with the pairing code (the code is in the #fragment: never sent here)
   POST /v1/pair  {code, key, name}: spooled; root checks the single-use code and adds the phone's key
@@ -159,7 +159,7 @@ class H(BaseHTTPRequestHandler):
             data = None
         if not isinstance(data, dict) or not isinstance(data.get('acks', []), list):
             return self.out(400)
-        if not spool('sync', {'device': dev, 'time': int(stamp), 'data': data}):
+        if not spool('sync', {'device': dev, 'time': stamp, 'sig': sig, 'body': base64.b64encode(b).decode()}):
             return self.out(503)
         acked = {a.get('id') for a in data.get('acks', []) if isinstance(a, dict) and isinstance(a.get('id'), str)}
         self.out(200, {'commands': [c for c in load('commands.json', {}).get(dev, []) if c['id'] not in acked]})
