@@ -53,10 +53,15 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - Package `com.arizerner.crownest`. Signing key `/root/.config/crownest-android/` (alias `browser`; cert SHA-256
   44:E7:83:1D:…:4F:47). `sign.sh [RUN]` signs on the box; `publish.sh [RUN]` signs and publishes via ops's `app-download`.
 - Updater: `src/main/java/com/arizerner/crownest/Updater.kt`, checks https://download.arizerner.com/crownest/android/latest.json.
-- Play: Ari's other apps go to Play internal testing (#ops 5342); CrowNest stays self-updating but must be registered as
-  an outside-Play app before Android developer verification (Jan 2027): Ari's ✅ Tasks task 1034.
+- **Google Play** (Ari tapped "CrowNest on Play too", #ops 6507, 2026-12-12; replaces the outside-Play plan, task 1034 retired):
+  internal testing track, Play App Signing with CrowNest's own key via pepk (command pattern: keel-chat CLAUDE.md "Google Play").
+  CI's default build is `DIST=play`: AAB, no updater code, arm64 only, unsigned; `play.sh [RUN]` signs it. `DIST=direct`
+  (workflow_dispatch) is the self-updating APK, only a stopgap until Play works; then delete src/, publish.sh, sign.sh.
+  REQUEST_INSTALL_PACKAGES and QUERY_ALL_PACKAGES stay: Play may ask for a declaration (CrowNest is a web browser).
+- **Icon:** `branding/make.py` (dark crow in a purple nest on lavender) writes `branding/out`, which rebrand.sh lays over
+  Firefox's logos. In-app text still says "Firefox" in places (~60 strings), and fox illustrations remain.
 - 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
   `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (the project
   sat idle 11 days because nothing woke this session when the build finished).
 - 2026-12-12: 162.0 (2016201610, run 48953925796, 47 min) published; install link posted in #browser, waiting on Ari's first try.
-  Next: prove self-update with the following build, then the trail + tab management MVP.
+  Superseded by Play: next is the first Play build, Ari's Console steps as a Tasks task, then the trail + tab management MVP.
