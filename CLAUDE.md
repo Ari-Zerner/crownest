@@ -78,5 +78,9 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   fast run: ops's `bigbox`, 8 vCPU/16 GB, ~17c/h; needs a script of build.yml's steps, not written; sign here).
   Baseline 45 min: R8 10.7, Gradle for GeckoView 9, compile 12.7, setup ~7. Gradle's cache is now kept per Firefox release
   (`actions/cache`, key gradle-v1-TAG, 10 GB repo limit) with a fixed MOZ_BUILD_DATE, and disk clearing runs in the background. R8 always reruns.
+- 2026-12-12: live APK is 2016201714 (run 49032100158): logo badge, CrowNest text, usage data off. It is the silent-update test.
+- **Dangerous-site warnings (Google Safe Browsing)** need an API key, missing from builds before 2026-12-12. ops made one (restricted to that API):
+  `/root/.config/crownest/safebrowsing.key` (never print), GitHub secret `SAFEBROWSING_API_KEY`; it ships in the APK, as Firefox's does.
+  Secret set 2026-12-12 (Ari's OK, #browser 6623). First in the build pushed 2026-12-12 23:03 UTC.
 - Next: once Ari confirms it runs, the trail + tab management MVP. `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.

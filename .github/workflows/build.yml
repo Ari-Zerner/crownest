@@ -67,10 +67,16 @@ jobs:
           key: gradle-v1-${{ env.TAG }}
           restore-keys: gradle-v1-
       - name: Apply CrowNest changes
+        env:
+          SAFEBROWSING_API_KEY: ${{ secrets.SAFEBROWSING_API_KEY }}
         run: |
           cd src
           ../keel/rebrand.sh
           cp ../keel/mozconfig mozconfig
+          # Google's lists of phishing and malware sites need a key; without one the browser silently warns about nothing.
+          [ -n "$SAFEBROWSING_API_KEY" ] || { echo "SAFEBROWSING_API_KEY secret is missing" >&2; exit 1; }
+          printf '%s' "$SAFEBROWSING_API_KEY" > "$RUNNER_TEMP/safebrowsing.key"
+          echo "ac_add_options --with-google-safebrowsing-api-keyfile=$RUNNER_TEMP/safebrowsing.key" >> mozconfig
       - name: Bootstrap (artifact mode)
         run: |
           cd src
