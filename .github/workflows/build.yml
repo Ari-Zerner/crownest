@@ -36,6 +36,9 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag }}"; [ -n "$TAG" ] || TAG=$(cat keel/UPSTREAM)
           echo "TAG=$TAG" >> "$GITHUB_ENV"
+          # FIREFOX-ANDROID_162_0_1_RELEASE -> 162.0.1 (release builds have no version name unless it's passed in)
+          V=$(echo "$TAG" | sed -E 's/^FIREFOX-ANDROID_(.*)_RELEASE$/\1/; s/_/./g')
+          echo "$V" | grep -qE '^[0-9]+\.[0-9]'; echo "VERSION=$V" >> "$GITHUB_ENV"
           git clone --depth 1 --branch "$TAG" https://github.com/mozilla-firefox/firefox.git src
           du -sh src; df -h /
       - name: Apply CrowNest changes
@@ -57,12 +60,12 @@ jobs:
           (while sleep 60; do echo "MON $(free -m | sed -n 2,3p | tr -s ' ' | tr '\n' ' ') | $(df -h / | tail -1)"; done) &
           NOLINT="-x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease"
           # Phase 1: compile everything (Kotlin daemon + Gradle at 3 GB each).
-          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1536m" \
+          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1536m" -PversionName="$VERSION" \
             :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac $NOLINT
           # Phase 2: free the compilers' memory, then shrink/package with R8 in one 6 GB Gradle (R8 OOMed at 3 GB).
           ./mach gradle -p mobile/android/fenix --stop || true
           pkill -f KotlinCompileDaemon || true; sleep 5; free -m
-          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1536m" \
+          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1536m" -PversionName="$VERSION" \
             :app:assembleRelease $NOLINT
           find . -path '*fenix*' -name '*.apk' -newer mozconfig | tee /tmp/apks
       - uses: actions/upload-artifact@v4

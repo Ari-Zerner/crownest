@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 APK=$(./sign.sh "${1:-}" | tail -1)
 read -r PKG CODE NAME < <(aapt dump badging "$APK" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)' versionName='\([^']*\)'.*/\1 \2 \3/p")
 [ "$PKG" = com.arizerner.crownest ] || { echo "refusing: package is $PKG" >&2; exit 1; }
+[[ "$NAME" =~ ^[0-9]+\.[0-9] ]] || { echo "refusing: version name is '$NAME'" >&2; exit 1; }
 LIVE=$(curl -fsS https://download.arizerner.com/crownest/android/latest.json 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin)['versionCode'])" 2>/dev/null || echo 0)
 [ "$CODE" -gt "$LIVE" ] || { echo "refusing: versionCode $CODE is not higher than the live $LIVE" >&2; exit 1; }
 D=$(mktemp -d); F="CrowNest-$NAME-$CODE.apk"
