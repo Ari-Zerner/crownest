@@ -55,3 +55,6 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - Updater: `src/main/java/com/arizerner/crownest/Updater.kt`, checks https://download.arizerner.com/crownest/android/latest.json.
 - Play: Ari's other apps go to Play internal testing (#ops 5342); CrowNest stays self-updating but must be registered as
   an outside-Play app before Android developer verification (Jan 2027): Ari's ✅ Tasks task 1034.
+- 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
+  `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (the project
+  sat idle 11 days because nothing woke this session when the build finished).
