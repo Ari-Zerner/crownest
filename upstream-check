@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Daily: is there a Firefox for Android release newer than the one CrowNest is built from (UPSTREAM)? If so, wake the
+browser session, once per release and again every 3 days while CrowNest is still behind (security fixes mustn't wait on
+anyone remembering). No model, no secrets; reads public git tags only. --dry prints instead of sending.
+Log: /var/log/crownest-upstream.log, one line per run."""
+import json, pathlib, re, subprocess, sys, time
+HERE = pathlib.Path(__file__).resolve().parent
+STATE = pathlib.Path('/var/lib/crownest/upstream.json')
+LOG = pathlib.Path('/var/log/crownest-upstream.log')
+URL = 'https://github.com/mozilla-firefox/firefox.git'
+TAG = re.compile(r'FIREFOX-ANDROID_(\d+(?:_\d+)+)_RELEASE')   # betas (162_0b1) don't match
+DRY = '--dry' in sys.argv
+
+def version(tag):
+    m = TAG.fullmatch(tag)
+    return tuple(int(x) for x in m[1].split('_')) if m else None
+
+def log(msg):
+    line = time.strftime('%Y-%m-%dT%H:%M:%SZ ', time.gmtime()) + msg
+    print(line)
+    if not DRY:
+        with LOG.open('a') as f: f.write(line + '\n')
+
+def main():
+    have = (HERE / 'UPSTREAM').read_text().strip()
+    if not version(have): raise RuntimeError(f'UPSTREAM is not a release tag: {have!r}')
+    r = subprocess.run(['git', 'ls-remote', '--tags', '--refs', URL, 'FIREFOX-ANDROID_*_RELEASE'],
+                       capture_output=True, text=True, timeout=120, check=True)
+    tags = [t for t in (l.split('refs/tags/')[-1] for l in r.stdout.splitlines()) if version(t)]
+    if have not in tags: raise RuntimeError(f'{have} is missing from the {len(tags)} release tags found; the tag naming may have changed')
+    new = max(tags, key=version)
+    if version(new) <= version(have): return log(f'up to date: {have}')
+    st = json.loads(STATE.read_text()) if STATE.exists() else {}
+    if st.get('tag') == new and time.time() - st.get('told', 0) < 3 * 86400 - 3600:
+        return log(f'behind: {have} -> {new} (already told)')
+    msg = (f'Firefox for Android has a newer release: {new} (CrowNest is on {have}). Set UPSTREAM to it, push, leave a watcher on '
+           'the CI run, then publish.sh. Usually contains security fixes, so do it now.')
+    if DRY: return log('would send: ' + msg)
+    subprocess.run(['/root/bin/ccsend', '--from', 'crownest-upstream', 'browser', msg], check=True, timeout=600)
+    STATE.parent.mkdir(mode=0o700, exist_ok=True)
+    STATE.write_text(json.dumps({'tag': new, 'told': time.time()}))
+    log(f'behind: {have} -> {new}, told browser')
+
+try: main()
+except Exception as e:
+    log(f'FAILED: {type(e).__name__}: {e}'); sys.exit(1)

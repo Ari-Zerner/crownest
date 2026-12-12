@@ -58,8 +58,8 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   2026-12-12; in git history before that). Same signing key forever. Never ask Ari to install the APK by hand.
 - **Play is a backup only:** `DIST=play` (workflow_dispatch) builds the AAB, `play.sh` signs it, ops's `play-publish crownest`
   uploads it (after a first Console upload by Ari). Play access is **general's** (Ari, #general 6535). Task 1099 retired.
-- **Android developer verification (2027)** wants every app installed outside Play registered (package + signing cert). Task 1034
-  was retired on the Play plan; raised with ops 2026-12-12 as a question for all store apps.
+- **Android developer verification** (apps outside Play registered by package + cert): **ops's**, nothing needed now (2026-12-12; a
+  news-watch pings ops). Our part: never lose the signing key (it's in the off-site backup).
 - **Icon:** `branding/make.py` (dark crow in a purple nest on lavender) writes `branding/out`, which rebrand.sh lays over
   Firefox's logos. In-app text still says "Firefox" in places (~60 strings), and fox illustrations remain.
 - 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
@@ -67,5 +67,5 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   sat idle 11 days because nothing woke this session when the build finished).
 - 2026-12-12: live APK is 2016201610 (run 48953925796: Firefox's logo, old self-updater); the next build replaces it. CI takes
   ~47 min. Still unrun on any phone.
-- Next: publish that build; once Ari has it from the store, the trail + tab management MVP. Also needed: something that notices new
-  upstream release tags and starts a build (security updates mustn't wait on anyone remembering).
+- Next: publish that build; once Ari has it from the store, the trail + tab management MVP. `upstream-check` (daily timer, via ops)
+  wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.
