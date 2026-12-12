@@ -65,3 +65,6 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   sat idle 11 days because nothing woke this session when the build finished).
 - 2026-12-12: 162.0 (2016201610, run 48953925796, 47 min) published; install link posted in #browser, waiting on Ari's first try.
   Superseded by Play: next is the first Play build, Ari's Console steps as a Tasks task, then the trail + tab management MVP.
+- 2026-12-12: first Play AAB green (run 48970748222, 47 min, 162.0, versionCode 2016201639), signed, on GitHub release `play-162.0`
+  (keel-chat posts from the box cap at 25 MB). Ari's Console steps: task 1099. When Ari attaches Google's .pem in #browser, run
+  pepk with alias `browser` and send back the zip. Still unrun on any phone.
