@@ -52,22 +52,20 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   prebuilt GeckoView (`mozconfig`, artifact mode), uploads an unsigned arm64 release APK.
 - Package `com.arizerner.crownest`. Signing key `/root/.config/crownest-android/` (alias `browser`; cert SHA-256
   44:E7:83:1D:…:4F:47). `sign.sh [RUN]` signs on the box; `publish.sh [RUN]` signs and publishes via ops's `app-download`.
-- Updater: `src/main/java/com/arizerner/crownest/Updater.kt`, checks https://download.arizerner.com/crownest/android/latest.json.
-- **Google Play** (Ari tapped "CrowNest on Play too", #ops 6507, 2026-12-12; replaces the outside-Play plan, task 1034 retired):
-  internal testing track. Google generates the app signing key (nothing is installed yet, so no need to keep ours, no pepk; Ari #browser 6530 balked at the per-app effort); our key is the upload key.
-  CI's default build is `DIST=play`: AAB, no updater code, arm64 only, unsigned; `play.sh [RUN]` signs it. `DIST=direct`
-  (workflow_dispatch) is the self-updating APK, only a stopgap until Play works; then delete src/, publish.sh, sign.sh.
-  REQUEST_INSTALL_PACKAGES and QUERY_ALL_PACKAGES stay: Play may ask for a declaration (CrowNest is a web browser).
+- **Distribution: the Keel app store** (Ari, #general 6543/6545, 2026-12-12: "I'd really like to be hands off", "Great idea
+  (assuming it works)!"; replaces Play the same day). `publish.sh [RUN]` signs the APK and puts it on download.arizerner.com with
+  app-download; the Keel app (@keel-app's) installs it on Ari's tap and updates it. No self-updater inside (removed
+  2026-12-12; in git history before that). Same signing key forever. Never ask Ari to install the APK by hand.
+- **Play is a backup only:** `DIST=play` (workflow_dispatch) builds the AAB, `play.sh` signs it, ops's `play-publish crownest`
+  uploads it (after a first Console upload by Ari). Play access is **general's** (Ari, #general 6535). Task 1099 retired.
+- **Android developer verification (2027)** wants every app installed outside Play registered (package + signing cert). Task 1034
+  was retired on the Play plan; raised with ops 2026-12-12 as a question for all store apps.
 - **Icon:** `branding/make.py` (dark crow in a purple nest on lavender) writes `branding/out`, which rebrand.sh lays over
   Firefox's logos. In-app text still says "Firefox" in places (~60 strings), and fox illustrations remain.
 - 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
   `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (the project
   sat idle 11 days because nothing woke this session when the build finished).
-- 2026-12-12: 162.0 (2016201610, run 48953925796, 47 min) published; install link posted in #browser, waiting on Ari's first try.
-  Superseded by Play: next is the first Play build, Ari's Console steps as a Tasks task, then the trail + tab management MVP.
-- 2026-12-12: first Play AAB green (run 48970748222, 47 min, 162.0, versionCode 2016201639), signed, on GitHub release `play-162.0`
-  (keel-chat posts from the box cap at 25 MB). Ari's Console steps: task 1099. No pepk step (dropped, 6530).
-  Still unrun on any phone.
-- **Play uploads:** ops's `play-publish crownest --aab FILE --from browser [--notes T] [--dry]` (internal track only; `status crownest`).
-  Play access itself is **general's** (Ari, #general 6535, 2026-12-12): never send Ari access steps from here. First real check once the token and Ari's first Console
-  upload (task 1099) exist: `play-publish status crownest`, then `--dry` before the next release.
+- 2026-12-12: live APK is 2016201610 (run 48953925796: Firefox's logo, old self-updater); the next build replaces it. CI takes
+  ~47 min. Still unrun on any phone.
+- Next: publish that build; once Ari has it from the store, the trail + tab management MVP. Also needed: something that notices new
+  upstream release tags and starts a build (security updates mustn't wait on anyone remembering).

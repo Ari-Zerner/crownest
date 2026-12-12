@@ -8,19 +8,19 @@ on:
         description: upstream mozilla-firefox/firefox tag
         default: ''
       dist:
-        description: play (AAB for Google Play) or direct (self-updating APK)
+        description: apk (for the Keel app store) or play (AAB for Google Play, backup only)
         type: choice
-        options: [play, direct]
-        default: play
+        options: [apk, play]
+        default: apk
   push:
     branches: [main]
-    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'rebrand.sh', 'src/**', 'branding/out/**', 'mozconfig']
+    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'rebrand.sh', 'branding/out/**', 'mozconfig']
 jobs:
   fenix:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      DIST: ${{ github.event.inputs.dist || 'play' }}
+      DIST: ${{ github.event.inputs.dist || 'apk' }}
     steps:
       - uses: actions/checkout@v5
         with: { path: keel }
@@ -61,7 +61,7 @@ jobs:
         run: |
           (while sleep 60; do echo "MON $(free -m | sed -n 2,3p | tr -s ' ' | tr '\n' ' ') | $(df -h / | tail -1)"; done) &
           cd src && ./mach build && df -h / && du -sh ~/.mozbuild objdir-android
-      - name: Build Fenix release (AAB for Play, APK for direct)
+      - name: Build Fenix release (APK, or AAB for Play)
         run: |
           cd src
           (while sleep 60; do echo "MON $(free -m | sed -n 2,3p | tr -s ' ' | tr '\n' ' ') | $(df -h / | tail -1)"; done) &

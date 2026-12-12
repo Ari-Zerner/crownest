@@ -22,23 +22,10 @@ grep -q '>CrowNest</string>' $S
 cp -r "$K/branding/out/." "$F/src/"
 for f in "$F"/src/main/res/drawable/ic_launcher_foreground_*.xml; do cp "$K/branding/out/main/res/drawable/ic_launcher_foreground.xml" "$f"; done
 rep $F/src/main/res/values/colors.xml '<color name="ic_launcher_background">#FDFDFD</color>' '<color name="ic_launcher_background">#CBB2E6</color>'
-# DIST=play (default): for Google Play, which forbids self-updating, so no updater; arm64 only. DIST=direct: the
-# self-updating APK from download.arizerner.com.
-DIST=${DIST:-play}
-if [ "$DIST" = direct ]; then
-  cp -r "$K/src/." "$F/src/"
-  rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt \
-'        super.onCreate()
-        initializeFenixProcess()
-' \
-'        super.onCreate()
-        initializeFenixProcess()
-        if (isMainProcess()) com.arizerner.crownest.Updater.attach(this)
-'
-  rep $F/src/main/AndroidManifest.xml '    </application>' \
-'        <receiver android:name="com.arizerner.crownest.Updater$Result" android:exported="false" />
-    </application>'
-else
+# DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).
+# DIST=play: the AAB for Google Play (a backup only); arm64 only, as the APK already is through upstream's splits.
+DIST=${DIST:-apk}
+if [ "$DIST" = play ]; then
   rep $G '        targetSdk config.targetSdkVersion
 ' '        targetSdk config.targetSdkVersion
         ndk { abiFilters "arm64-v8a" }

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Sign the latest (or given) successful CI build and publish it for CrowNest's self-update at
-# https://download.arizerner.com/crownest/android/ (app-download, ops's). Installed copies pick it up next time CrowNest
-# comes to the front and install it after 2 min in the background. Usage: publish.sh [RUN_ID]
+# Sign the latest (or given) successful CI build and publish it at https://download.arizerner.com/crownest/android/
+# (app-download, ops's). The Keel app store installs it from there on Ari's tap and then updates it silently.
+# Usage: publish.sh [RUN_ID]
 set -euo pipefail
 cd "$(dirname "$0")"
 APK=$(./sign.sh "${1:-}" | tail -1)
