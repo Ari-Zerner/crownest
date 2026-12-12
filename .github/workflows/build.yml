@@ -14,7 +14,7 @@ on:
         default: apk
   push:
     branches: [main]
-    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'rebrand.sh', 'branding/out/**', 'mozconfig']
+    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'rebrand.sh', 'brand-strings.py', 'branding/out/**', 'mozconfig']
 jobs:
   fenix:
     runs-on: ubuntu-latest

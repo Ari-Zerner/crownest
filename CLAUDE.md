@@ -61,7 +61,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - **Android developer verification** (apps outside Play registered by package + cert): **ops's**, nothing needed now (2026-12-12; a
   news-watch pings ops). Our part: never lose the signing key (it's in the off-site backup).
 - **Icon:** `branding/make.py` (dark crow in a purple nest on lavender) writes `branding/out`, which rebrand.sh lays over
-  Firefox's logos. In-app text still says "Firefox" in places (~60 strings), and fox illustrations remain.
+  Firefox's logos. Fox illustrations remain in places.
 - 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
   `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (the project
   sat idle 11 days because nothing woke this session when the build finished).
@@ -70,5 +70,8 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   opens and loads pages.
 - 2026-12-12 21:28 UTC: Ari's phone has 2016201642 with Keel as installer of record (@keel-app's report). Whether it came silently is
   unknown; the next build is the silent-update test, and @keel-app is watching for it.
+- 2026-12-12: pages load on Ari's phone (Ari, #browser 6590), who also found the in-app logo unreadable on dark and popups saying "Firefox". The in-app
+  logo is now the launcher icon as a badge; `brand-strings.py` renames the app's text in every language, keeping "Firefox" only where it
+  means Mozilla's (Sync, the computer's browser, Mozilla's terms). Open question: the build still has Mozilla's telemetry switched on.
 - Next: once Ari confirms it runs, the trail + tab management MVP. `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.

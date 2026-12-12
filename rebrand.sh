@@ -18,6 +18,7 @@ S=$F/src/release/res/values/static_strings.xml
 grep -n 'app_name' $S
 perl -pi -e 's#(<string name="app_name"[^>]*>)[^<]*(</string>)#${1}CrowNest${2}#' $S
 grep -q '>CrowNest</string>' $S
+python3 "$K/brand-strings.py"   # "Firefox" in popups, settings and notifications
 # CrowNest's own icon and wordmarks in place of Firefox's (branding/make.py), including every alternative app icon.
 cp -r "$K/branding/out/." "$F/src/"
 for f in "$F"/src/main/res/drawable/ic_launcher_foreground_*.xml; do cp "$K/branding/out/main/res/drawable/ic_launcher_foreground.xml" "$f"; done
