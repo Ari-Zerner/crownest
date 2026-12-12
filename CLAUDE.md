@@ -58,3 +58,5 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
   `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (the project
   sat idle 11 days because nothing woke this session when the build finished).
+- 2026-12-12: 162.0 (2016201610, run 48953925796, 47 min) published; install link posted in #browser, waiting on Ari's first try.
+  Next: prove self-update with the following build, then the trail + tab management MVP.
