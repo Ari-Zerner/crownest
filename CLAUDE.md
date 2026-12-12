@@ -72,6 +72,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   unknown; the next build is the silent-update test, and @keel-app is watching for it.
 - 2026-12-12: pages load on Ari's phone (Ari, #browser 6590), who also found the in-app logo unreadable on dark and popups saying "Firefox". The in-app
   logo is now the launcher icon as a badge; `brand-strings.py` renames the app's text in every language, keeping "Firefox" only where it
-  means Mozilla's (Sync, the computer's browser, Mozilla's terms). Open question: the build still has Mozilla's telemetry switched on.
+  means Mozilla's (Sync, the computer's browser, Mozilla's terms). Usage data to Mozilla is
+  off in code (Ari, 6596: "Turn it off"); crash reports still ask each time.
 - Next: once Ari confirms it runs, the trail + tab management MVP. `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.

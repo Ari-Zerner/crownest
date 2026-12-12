@@ -23,6 +23,26 @@ python3 "$K/brand-strings.py"   # "Firefox" in popups, settings and notification
 cp -r "$K/branding/out/." "$F/src/"
 for f in "$F"/src/main/res/drawable/ic_launcher_foreground_*.xml; do cp "$K/branding/out/main/res/drawable/ic_launcher_foreground.xml" "$f"; done
 rep $F/src/main/res/values/colors.xml '<color name="ic_launcher_background">#FDFDFD</color>' '<color name="ic_launcher_background">#CBB2E6</color>'
+# No usage data to Mozilla (Ari, #browser 6596: "Turn it off"). Fixed to off in code, whatever an earlier version saved on the phone;
+# TELEMETRY=false also makes the app's metric switches do nothing. Crash reports stay on upstream's default: ask each time.
+rep $G "buildConfigField 'boolean', 'TELEMETRY', 'true'" "buildConfigField 'boolean', 'TELEMETRY', 'false'"
+T=$F/src/main/java/org/mozilla/fenix/utils/Settings.kt
+off() { # property, preference key, default, extra lines
+  rep $T "    var $1 by
+        booleanPreference(
+            appContext.getPreferenceKey(R.string.$2),
+            default = $3,
+${4:-}        )
+" "    var $1: Boolean
+        get() = false
+        set(value) {}
+"
+}
+off isTelemetryEnabled pref_key_telemetry true
+off isMarketingTelemetryEnabled pref_key_marketing_telemetry false
+off isDailyUsagePingEnabled pref_key_daily_usage_ping isTelemetryEnabled '            persistDefaultIfNotExists = true,
+'
+off isExperimentationEnabled pref_key_experimentation_v2 isTelemetryEnabled
 # DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).
 # DIST=play: the AAB for Google Play (a backup only); arm64 only, as the APK already is through upstream's splits.
 DIST=${DIST:-apk}
