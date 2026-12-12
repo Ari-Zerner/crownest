@@ -54,7 +54,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   44:E7:83:1D:…:4F:47). `sign.sh [RUN]` signs on the box; `publish.sh [RUN]` signs and publishes via ops's `app-download`.
 - Updater: `src/main/java/com/arizerner/crownest/Updater.kt`, checks https://download.arizerner.com/crownest/android/latest.json.
 - **Google Play** (Ari tapped "CrowNest on Play too", #ops 6507, 2026-12-12; replaces the outside-Play plan, task 1034 retired):
-  internal testing track, Play App Signing with CrowNest's own key via pepk (command pattern: keel-chat CLAUDE.md "Google Play").
+  internal testing track. Google generates the app signing key (nothing is installed yet, so no need to keep ours, no pepk; Ari #browser 6530 balked at the per-app effort); our key is the upload key.
   CI's default build is `DIST=play`: AAB, no updater code, arm64 only, unsigned; `play.sh [RUN]` signs it. `DIST=direct`
   (workflow_dispatch) is the self-updating APK, only a stopgap until Play works; then delete src/, publish.sh, sign.sh.
   REQUEST_INSTALL_PACKAGES and QUERY_ALL_PACKAGES stay: Play may ask for a declaration (CrowNest is a web browser).
@@ -66,5 +66,5 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - 2026-12-12: 162.0 (2016201610, run 48953925796, 47 min) published; install link posted in #browser, waiting on Ari's first try.
   Superseded by Play: next is the first Play build, Ari's Console steps as a Tasks task, then the trail + tab management MVP.
 - 2026-12-12: first Play AAB green (run 48970748222, 47 min, 162.0, versionCode 2016201639), signed, on GitHub release `play-162.0`
-  (keel-chat posts from the box cap at 25 MB). Ari's Console steps: task 1099. When Ari attaches Google's .pem in #browser, run
-  pepk with alias `browser` and send back the zip. Still unrun on any phone.
+  (keel-chat posts from the box cap at 25 MB). Ari's Console steps: task 1099. No pepk step (dropped, 6530).
+  Still unrun on any phone.
