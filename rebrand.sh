@@ -43,6 +43,40 @@ off isMarketingTelemetryEnabled pref_key_marketing_telemetry false
 off isDailyUsagePingEnabled pref_key_daily_usage_ping isTelemetryEnabled '            persistDefaultIfNotExists = true,
 '
 off isExperimentationEnabled pref_key_experimentation_v2 isTelemetryEnabled
+# Keel: tabs and browsing trail (trail/). One line in the tab store, one activity, one settings switch; the rest is our own package.
+mkdir -p $F/src/main/java/com/arizerner/crownest
+cp -r "$K/trail/java/com/arizerner/crownest/trail" $F/src/main/java/com/arizerner/crownest/
+cp "$K/trail/res/values/keel_strings.xml" $F/src/main/res/values/
+rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                PictureInPictureMiddleware(),
+            )' '                PictureInPictureMiddleware(),
+                com.arizerner.crownest.trail.TrailMiddleware(context),
+            )'
+rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
+            android:name="com.arizerner.crownest.trail.PairActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AppCompat.DayNight.Dialog">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="crownest" android:host="pair" />
+            </intent-filter>
+        </activity>
+    </application>'
+rep $F/src/main/res/xml/preferences.xml '            android:key="@string/pref_key_tabs"
+            android:title="@string/preferences_tabs" />
+' '            android:key="@string/pref_key_tabs"
+            android:title="@string/preferences_tabs" />
+
+        <androidx.preference.SwitchPreferenceCompat
+            app:iconSpaceReserved="false"
+            android:defaultValue="true"
+            android:key="@string/pref_key_keel_trail"
+            android:summary="@string/keel_trail_summary"
+            android:title="@string/keel_trail_title" />
+'
 # DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).
 # DIST=play: the AAB for Google Play (a backup only); arm64 only, as the APK already is through upstream's splits.
 DIST=${DIST:-apk}

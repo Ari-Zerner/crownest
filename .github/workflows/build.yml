@@ -14,9 +14,19 @@ on:
         default: apk
   push:
     branches: [main]
-    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'rebrand.sh', 'brand-strings.py', 'branding/out/**', 'mozconfig']
+    paths: ['.github/workflows/build.yml', 'UPSTREAM', 'rebrand.sh', 'brand-strings.py', 'branding/out/**', 'mozconfig', 'trail/**']
 jobs:
+  # Private tabs must never leave the phone: these rules are tested before anything is built.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          kotlinc trail/java/com/arizerner/crownest/trail/TrailRules.kt trail/test/RulesTest.kt -include-runtime -d rules.jar
+          java -jar rules.jar
   fenix:
+    needs: rules
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
