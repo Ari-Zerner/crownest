@@ -84,6 +84,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   `/root/.config/crownest/safebrowsing.key` (never print), GitHub secret `SAFEBROWSING_API_KEY`; it ships in the APK, as Firefox's does.
   Secret set 2026-12-12 (Ari's OK, #browser 6623). Live since 2016201722
   (2026-12-12); not yet seen working on a phone (test page: https://testsafebrowsing.appspot.com/s/phishing.html).
-- Next: the trail + tab management MVP, design in `DESIGN-tabs.md` (asked Ari in #browser to OK the address crownest.arizerner.com; then ops
-  reviews). `upstream-check` (daily timer, via ops)
+- Next: the trail + tab management MVP, design in `DESIGN-tabs.md` (Ari tapped "Build it", #browser 6633, on the plan
+  naming crownest.arizerner.com, what's sent, and keeping history until Ari says otherwise). Box side is `hub/` (tests: `hub/test_hub.py`),
+  with ops for review 2026-12-13 UTC; ops runs `hub/install.sh`. Then the phone side (package `com.arizerner.crownest.trail`). `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.

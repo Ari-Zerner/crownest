@@ -1,0 +1,292 @@
+#!/usr/bin/python3
+"""Ari's CrowNest tabs and browsing trail, box side (root only; the browser session's tool).
+  crownest-tabs pair                      make a single-use pairing link (15 min)
+  crownest-tabs status                    paired phones, last sync, counts, waiting commands (no URLs)
+  crownest-tabs tabs [--json]             open tabs, by group
+  crownest-tabs search WORDS [--since 7d] pages visited or open whose title/address has every word
+  crownest-tabs queue PLAN.json [--dry]   queue changes for the phone: [{"do":"group","title":T,"tabs":[ids]},
+                                          {"do":"ungroup","group":ID}, {"do":"close","tabs":[ids]}, {"do":"open","urls":[...]}]
+  crownest-tabs closed                    lists of tabs Keel closed;  reopen LIST queues them to open again
+  crownest-tabs unpair DEVICE
+  crownest-tabs ingest                    store what the web side received (run by crownest-tabs-ingest.path)"""
+import argparse, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time
+
+ROOT = os.environ.get('CROWNEST_STATE', '/var/lib/crownest-trail')
+URL = os.environ.get('CROWNEST_URL', 'https://crownest.arizerner.com')
+LOG = os.environ.get('CROWNEST_LOG', '/var/log/crownest-tabs.log')
+PUB, SPOOL, PRIV = ROOT + '/pub', ROOT + '/spool', ROOT + '/private'
+THEMES = ['Purple', 'Blue', 'Green', 'Yellow', 'Orange', 'Red', 'Pink']
+TAB_ID = re.compile(r'[A-Za-z0-9-]{1,64}')
+DAY = 86400_000
+
+
+def log(line):   # counts only: never a URL, title or pairing code
+    with open(LOG, 'a') as f:
+        f.write(time.strftime('%FT%TZ ', time.gmtime()) + line + '\n')
+
+
+def now():
+    return int(time.time() * 1000)
+
+
+def db():
+    c = sqlite3.connect(PRIV + '/trail.db', timeout=20)
+    c.row_factory = sqlite3.Row
+    c.executescript("""PRAGMA journal_mode=WAL;
+    CREATE TABLE IF NOT EXISTS codes(hash TEXT PRIMARY KEY, expires INT, used INT DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, key TEXT, name TEXT, paired INT, last INT DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS tabs(device TEXT, id TEXT, url TEXT, title TEXT, last INT, created INT, grp TEXT, PRIMARY KEY(device,id));
+    CREATE TABLE IF NOT EXISTS groups(device TEXT, id TEXT, title TEXT, theme TEXT, closed INT, PRIMARY KEY(device,id));
+    CREATE TABLE IF NOT EXISTS visits(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
+    CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY, device TEXT, body TEXT, made INT, done INT, ok INT, note TEXT);
+    CREATE TABLE IF NOT EXISTS closed(list TEXT, made INT, url TEXT, title TEXT);""")
+    return c
+
+
+def publish(c):
+    """Rewrite what the web side may read: phones' public keys, and commands not yet done."""
+    dev = {r['id']: {'key': r['key']} for r in c.execute('SELECT * FROM devices')}
+    waiting = 'SELECT * FROM commands WHERE device=? AND done IS NULL ORDER BY made, rowid'
+    cmd = {d: [{'id': r['id'], **json.loads(r['body'])} for r in c.execute(waiting, (d,))] for d in dev}
+    gid = os.stat(PUB).st_gid
+    for name, obj in (('devices.json', dev), ('commands.json', cmd)):
+        tmp = f'{PUB}/.{name}.tmp'
+        with open(tmp, 'w') as f:
+            os.fchmod(f.fileno(), 0o640)
+            json.dump(obj, f)
+        os.chown(tmp, -1, gid)
+        os.rename(tmp, f'{PUB}/{name}')
+
+
+def tell(msg):
+    if not os.environ.get('CROWNEST_QUIET'):
+        subprocess.run(['/root/bin/ccsend', '--from', 'crownest-tabs', 'browser', msg], capture_output=True, timeout=240)
+
+
+# The phone's data is untrusted: every field is cut to size and type before it's stored.
+def text(v, n):
+    return v[:n] if isinstance(v, str) else ''
+
+
+def num(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 53 else 0
+
+
+def web(u):
+    return isinstance(u, str) and bool(re.match(r'https?://', u)) and len(u) <= 4000
+
+
+def dicts(v, n=5000):
+    return [x for x in v[:n] if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def store_pair(c, d):
+    h = hashlib.sha256(str(d.get('code', '')).encode()).hexdigest()
+    if c.execute('UPDATE codes SET used=1 WHERE hash=? AND used=0 AND expires>?', (h, now())).rowcount != 1:
+        log('pair refused: code unknown, used or expired')
+        return False
+    dev = hashlib.sha256(d['key'].encode()).hexdigest()[:32]
+    c.execute('INSERT OR REPLACE INTO devices(id,key,name,paired,last) VALUES(?,?,?,?,0)', (dev, d['key'], text(d.get('name'), 60), now()))
+    log(f'paired {dev[:8]}')
+    return True
+
+
+def store_sync(c, m):
+    dev, t, d = m['device'], m['time'], m['data']
+    if c.execute('UPDATE devices SET last=? WHERE id=? AND last<?', (t, dev, t)).rowcount != 1:
+        return log('sync refused: unknown phone or repeat')
+    counts = []
+    if isinstance(d.get('tabs'), list):
+        c.execute('DELETE FROM tabs WHERE device=?', (dev,))
+        c.execute('DELETE FROM groups WHERE device=?', (dev,))
+        n = 0
+        for x in dicts(d['tabs']):
+            if web(x.get('url')) and TAB_ID.fullmatch(text(x.get('id'), 80)):
+                n += 1
+                c.execute('INSERT OR REPLACE INTO tabs VALUES(?,?,?,?,?,?,?)', (dev, x['id'], x['url'], text(x.get('title'), 500), num(x.get('last')),
+                                                                              num(x.get('created')), text(x.get('group'), 64) or None))
+        for x in dicts(d.get('groups')):
+            c.execute('INSERT OR REPLACE INTO groups VALUES(?,?,?,?,?)', (dev, text(x.get('id'), 64), text(x.get('title'), 200), text(x.get('theme'), 20),
+                                                                         int(bool(x.get('closed')))))
+        counts.append(f'tabs={n}')
+    visits = [x for x in dicts(d.get('visits')) if web(x.get('url'))]
+    for x in visits:
+        c.execute('INSERT OR REPLACE INTO visits VALUES(?,?,?,?)', (dev, num(x.get('t')), x['url'], text(x.get('title'), 500)))
+    acks = dicts(d.get('acks'))
+    for a in acks:
+        c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
+                  (now(), int(a.get('ok') is True), text(a.get('note'), 200), text(a.get('id'), 40), dev))
+    log(f"sync {dev[:8]} {' '.join(counts)} visits={len(visits)} acks={len(acks)} failed={sum(a.get('ok') is not True for a in acks)}")
+
+
+def ingest(a):
+    with open(PRIV + '/lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        c, paired = db(), False
+        for name in sorted(os.listdir(SPOOL)):
+            p = f'{SPOOL}/{name}'
+            if name.startswith('.'):   # half-written: the web side renames it within moments
+                if time.time() - os.lstat(p).st_mtime < 600:
+                    continue
+            else:
+                try:
+                    with os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
+                        m = json.loads(f.read(3_000_000))
+                    with c:
+                        if '-pair-' in name:
+                            paired |= store_pair(c, m)
+                        else:
+                            store_sync(c, m)
+                except Exception as e:
+                    log(f'bad spool file: {type(e).__name__}')
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p)
+            else:
+                os.unlink(p)
+        publish(c)
+    if paired:
+        tell("Ari's phone just connected CrowNest to Keel. Check it with: crownest-tabs status. Then tell Ari in #browser.")
+
+
+def device(c):
+    return c.execute('SELECT id FROM devices ORDER BY last DESC, paired DESC').fetchone() or sys.exit('no phone is paired (crownest-tabs pair)')
+
+
+def pair(a):
+    c, code = db(), secrets.token_urlsafe(24)
+    with c:
+        c.execute('DELETE FROM codes WHERE expires<?', (now() - DAY,))
+        c.execute('INSERT INTO codes(hash,expires) VALUES(?,?)', (hashlib.sha256(code.encode()).hexdigest(), now() + 900_000))
+    log('pairing link made')
+    print(f'{URL}/pair#{code}\n(single use, 15 minutes; give it to Ari as a link in #browser)')
+
+
+def ago(t):
+    return f'{(now() - t) / 3600_000:.1f}h' if t else '-'
+
+
+def status(a):
+    c = db()
+    for d in c.execute('SELECT * FROM devices').fetchall() or [None]:
+        if not d:
+            return print('no phone is paired')
+        n = lambda what: c.execute(f'SELECT count(*) FROM {what}', (d['id'],)).fetchone()[0]
+        print(f"{d['id'][:8]} {d['name']}: last sync {ago(d['last'])} ago, {n('tabs WHERE device=?')} tabs, {n('groups WHERE device=? AND closed=0')} groups, "
+              f"{n('visits WHERE device=?')} visits, {n('commands WHERE device=? AND done IS NULL')} commands waiting, {n('commands WHERE device=? AND ok=0')} failed")
+
+
+def tabs(a):
+    c = db()
+    rows = [dict(r) for r in c.execute("""SELECT t.id, t.url, t.title, t.last, t.created, t.grp, g.title gname FROM tabs t
+        LEFT JOIN groups g ON g.device=t.device AND g.id=t.grp WHERE t.device=? ORDER BY g.title IS NULL, g.title, t.last DESC""", (device(c)['id'],))]
+    if a.json:
+        return print(json.dumps(rows, ensure_ascii=False, indent=1))
+    for r in rows:
+        print(f"{r['id']}  [{r['gname'] or '-'}]  {ago(r['last'] or r['created'])}  {r['title'][:80]}  {r['url'][:140]}")
+
+
+def search(a):
+    m = re.fullmatch(r'([0-9]+)([hd])', a.since) or sys.exit('--since is like 12h or 7d')
+    t0 = now() - int(m[1]) * (3600_000 if m[2] == 'h' else DAY)
+    every = ' AND '.join('(instr(lower(title),?) OR instr(lower(url),?))' for _ in a.words)
+    for r in db().execute(f"""SELECT max(t) t, url, title FROM (SELECT t,url,title FROM visits UNION ALL SELECT last,url,title FROM tabs)
+            WHERE t>=? AND {every} GROUP BY url ORDER BY t DESC LIMIT 100""", [t0, *(w.lower() for w in a.words for _ in range(2))]):
+        print(time.strftime('%F %H:%MZ', time.gmtime(r['t'] / 1000)), r['title'][:90], r['url'][:200], sep='  ')
+
+
+def check(plan, known, groups):
+    """The only four things the phone can be asked to do, each fully checked."""
+    if not isinstance(plan, list) or not plan:
+        sys.exit('the plan is a non-empty JSON list')
+    out = []
+    for k, x in enumerate(plan):
+        def need(good, why):
+            if not good:
+                sys.exit(f'step {k + 1}: {why}')
+        do = x.get('do')
+        if do in ('group', 'close'):
+            ids = x.get('tabs') or []
+            need(ids, 'no tabs')
+            need(all(t in known for t in ids), 'some of these tabs are not open on the phone')
+            step = {'do': do, 'tabs': ids}
+            if do == 'group':
+                step |= {'title': str(x.get('title', '')).strip(), 'theme': x.get('theme') or THEMES[k % len(THEMES)]}
+                need(0 < len(step['title']) <= 60, 'a group needs a title of up to 60 characters')
+                need(step['theme'] in THEMES, f'theme is one of {THEMES}')
+        elif do == 'ungroup':
+            need(x.get('group') in groups, 'no such group')
+            step = {'do': do, 'group': x['group']}
+        elif do == 'open':
+            urls = x.get('urls') or []
+            need(0 < len(urls) <= 100 and all(map(web, urls)), '1-100 http(s) addresses')
+            step = {'do': do, 'urls': urls}
+        else:
+            need(False, 'do is group, ungroup, close or open')
+        out.append(step)
+    return out
+
+
+def enqueue(c, dev, steps):
+    t, saved = now(), None
+    with c:
+        for x in steps:
+            if x['do'] == 'close':   # the list is saved in the same transaction, before anything can close
+                saved = saved or time.strftime('%Y%m%d-%H%M%S', time.gmtime())
+                for tab in x['tabs']:
+                    c.execute('INSERT INTO closed SELECT ?,?,url,title FROM tabs WHERE device=? AND id=?', (saved, t, dev, tab))
+            c.execute('INSERT INTO commands(id,device,body,made) VALUES(?,?,?,?)', (secrets.token_hex(8), dev, json.dumps(x), t))
+    publish(c)
+    log('queued ' + ' '.join(x['do'] for x in steps))
+    print(f'queued {len(steps)} changes; CrowNest makes them at its next sync' + (f'; closed tabs are saved as list {saved}' if saved else ''))
+
+
+def queue(a):
+    c = db()
+    dev = device(c)['id']
+    ids = lambda table: {r[0] for r in c.execute(f'SELECT id FROM {table} WHERE device=?', (dev,))}
+    with open(a.plan) as f:
+        steps = check(json.load(f), ids('tabs'), ids('groups'))
+    if a.dry:
+        return print(f'ok: {len(steps)} changes (not queued)')
+    enqueue(c, dev, steps)
+
+
+def closed(a):
+    for r in db().execute('SELECT list, count(*) n FROM closed GROUP BY list ORDER BY list DESC'):
+        print(r['list'], r['n'], 'tabs')
+
+
+def reopen(a):
+    c = db()
+    u = [r[0] for r in c.execute('SELECT url FROM closed WHERE list=?', (a.list,))] or sys.exit('no such list')
+    enqueue(c, device(c)['id'], [{'do': 'open', 'urls': u[k:k + 100]} for k in range(0, len(u), 100)])
+
+
+def unpair(a):
+    if not re.fullmatch(r'[0-9a-f]{8,32}', a.device):
+        sys.exit('give the device id from status')
+    c = db()
+    with c:
+        n = c.execute('DELETE FROM devices WHERE id LIKE ?', (a.device + '%',)).rowcount
+    publish(c)
+    log(f'unpaired {n}')
+    print(f'unpaired {n}')
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    P = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    S = P.add_subparsers(dest='cmd', required=True)
+    for n in ('pair', 'status', 'ingest', 'closed'):
+        S.add_parser(n)
+    S.add_parser('tabs').add_argument('--json', action='store_true')
+    x = S.add_parser('search')
+    x.add_argument('words', nargs='+')
+    x.add_argument('--since', default='3650d')
+    x = S.add_parser('queue')
+    x.add_argument('plan')
+    x.add_argument('--dry', action='store_true')
+    S.add_parser('reopen').add_argument('list')
+    S.add_parser('unpair').add_argument('device')
+    a = P.parse_args()
+    globals()[a.cmd](a)

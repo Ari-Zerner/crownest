@@ -1,3 +1,4 @@
 local.properties
 *.apk
 .gradle/
+__pycache__/

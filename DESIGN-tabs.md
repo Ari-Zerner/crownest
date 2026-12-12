@@ -1,4 +1,4 @@
-# Browsing trail + tab management: first version (draft 2026-12-12; nothing built)
+# Browsing trail + tab management: first version (Ari OK'd it 2026-12-12, #browser 6633)
 
 Ari's words are in CLAUDE.md (5282, 5288, 5297, 5298). Everything below is Keel's proposal.
 
@@ -20,12 +20,12 @@ Ari's words are in CLAUDE.md (5282, 5288, 5297, 5298). Everything below is Keel'
 - The phone's requests are signed with a key made in the phone's secure hardware. Pairing: a single-use link card in #browser.
   Nothing secret in the APK, since its download address is public.
 - The reply to each send carries waiting commands: group, ungroup, close, open. Nothing else can be asked of the phone.
-- Data in /var/lib/crownest-trail, root-only, read only by this session. Page text is never sent in this version.
+- The web process can't read the trail: it only drops requests in a spool that root empties into /var/lib/crownest-trail/private, read only by
+  this session. Page text is never sent in this version.
 - `hooks.arizerner.com` isn't enough: it's one-way, so Keel couldn't change tabs.
 
 ## Order
 1. Ari OKs the address. 2. ops reviews the hub design. 3. Hub + pairing. 4. Phone sends tabs and visits. 5. Commands back. 6. "Sort my tabs".
 
 ## Open
-- How long to keep the trail (asked Ari).
 - Closing tabs: always on Ari's tap in this version.
