@@ -74,5 +74,8 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   logo is now the launcher icon as a badge; `brand-strings.py` renames the app's text in every language, keeping "Firefox" only where it
   means Mozilla's (Sync, the computer's browser, Mozilla's terms). Usage data to Mozilla is
   off in code (Ari, 6596: "Turn it off"); crash reports still ask each time.
+- 2026-12-12: **build speed** (Ari, #browser 6612: private for now, "just do the free speedup"; renting a server is on hold, idea with @ops).
+  Baseline 45 min: R8 10.7, Gradle for GeckoView 9, compile 12.7, setup ~7. Gradle's cache is now kept per Firefox release
+  (`actions/cache`, key gradle-v1-TAG, 10 GB repo limit) with a fixed MOZ_BUILD_DATE, and disk clearing runs in the background. R8 always reruns.
 - Next: once Ari confirms it runs, the trail + tab management MVP. `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.
