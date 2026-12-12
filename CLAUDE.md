@@ -65,7 +65,8 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
   `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (the project
   sat idle 11 days because nothing woke this session when the build finished).
-- 2026-12-12: live APK is 2016201610 (run 48953925796: Firefox's logo, old self-updater); the next build replaces it. CI takes
-  ~47 min. Still unrun on any phone.
-- Next: publish that build; once Ari has it from the store, the trail + tab management MVP. `upstream-check` (daily timer, via ops)
+- 2026-12-12: live APK is 162.0 / 2016201642 (run 48978518651, 45 min): own icon, no self-updater. Ari had installed the earlier
+  one by hand; install card posted in #browser (`keel-chat post --action '{"kind":"apps","app":"crownest"}'`). Asked Ari whether it
+  opens and loads pages.
+- Next: once Ari confirms it runs, the trail + tab management MVP. `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.
