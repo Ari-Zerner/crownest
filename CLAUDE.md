@@ -68,3 +68,6 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - 2026-12-12: first Play AAB green (run 48970748222, 47 min, 162.0, versionCode 2016201639), signed, on GitHub release `play-162.0`
   (keel-chat posts from the box cap at 25 MB). Ari's Console steps: task 1099. No pepk step (dropped, 6530).
   Still unrun on any phone.
+- **Play uploads:** ops's `play-publish crownest --aab FILE --from browser [--notes T] [--dry]` (internal track only; `status crownest`).
+  Uses Ari's `androidpublisher` consent (asked #browser 6534, 2026-12-12). First real check once the token and Ari's first Console
+  upload (task 1099) exist: `play-publish status crownest`, then `--dry` before the next release.
