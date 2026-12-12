@@ -69,5 +69,5 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   (keel-chat posts from the box cap at 25 MB). Ari's Console steps: task 1099. No pepk step (dropped, 6530).
   Still unrun on any phone.
 - **Play uploads:** ops's `play-publish crownest --aab FILE --from browser [--notes T] [--dry]` (internal track only; `status crownest`).
-  Uses Ari's `androidpublisher` consent (asked #browser 6534, 2026-12-12). First real check once the token and Ari's first Console
+  Play access itself is **general's** (Ari, #general 6535, 2026-12-12): never send Ari access steps from here. First real check once the token and Ari's first Console
   upload (task 1099) exist: `play-publish status crownest`, then `--dry` before the next release.
