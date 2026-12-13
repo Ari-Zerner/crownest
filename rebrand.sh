@@ -1,5 +1,5 @@
 #!/bin/bash
-# CrowNest's changes to upstream Fenix, applied in CI to a fresh upstream checkout (run from the checkout's root).
+# Seafox's (was CrowNest) changes to upstream Fenix, applied in CI to a fresh upstream checkout (run from the checkout's root).
 # Each edit must match exactly once (or as stated), so an upstream change makes the build fail loudly, not silently.
 set -euo pipefail
 K=$(cd "$(dirname "$0")" && pwd)
@@ -13,13 +13,13 @@ G=$F/build.gradle
 rep $G 'applicationId "org.mozilla"' 'applicationId "com.arizerner"'
 rep $G 'applicationIdSuffix ".firefox"' 'applicationIdSuffix ".crownest"'
 rep $G '"sharedUserId": "org.mozilla.firefox.sharedID",' '"sharedUserId": "com.arizerner.crownest.sharedID",' 2
-# App name (release channel). CrowNest everywhere, home screen included (Ari, #browser 6667: "in keeping with the tradition of browsers having actual names").
+# App name (release channel): Seafox everywhere, home screen included (Ari, #browser 6754: "keeping the Firefox connection with Keel's nautical flavor"). Package and repo keep the old name crownest.
 S=$F/src/release/res/values/static_strings.xml
 grep -n 'app_name' $S
-perl -pi -e 's#(<string name="app_name"[^>]*>)[^<]*(</string>)#${1}CrowNest${2}#' $S
-grep -q '>CrowNest</string>' $S
+perl -pi -e 's#(<string name="app_name"[^>]*>)[^<]*(</string>)#${1}Seafox${2}#' $S
+grep -q '>Seafox</string>' $S
 python3 "$K/brand-strings.py"   # "Firefox" in popups, settings and notifications
-# CrowNest's own icon and wordmarks in place of Firefox's (branding/make.py), including every alternative app icon.
+# Seafox's own icon and wordmarks in place of Firefox's (branding/make.py), including every alternative app icon.
 cp -r "$K/branding/out/." "$F/src/"
 for f in "$F"/src/main/res/drawable/ic_launcher_foreground_*.xml; do cp "$K/branding/out/main/res/drawable/ic_launcher_foreground.xml" "$f"; done
 rep $F/src/main/res/values/colors.xml '<color name="ic_launcher_background">#FDFDFD</color>' '<color name="ic_launcher_background">#CBB2E6</color>'
@@ -57,7 +57,7 @@ rep $T '            key = appContext.getPreferenceKey(R.string.pref_key_show_spo
             defaultValue = { false },'
 # Links go to an installed app that handles them (a web app from the home screen, YouTube…), as they did with Chrome (Ari, #browser 6735), without Firefox's "open in app?" prompt each time.
 rep $T '                    true -> appContext.getString(R.string.pref_key_open_links_in_apps_ask)' '                    true -> appContext.getString(R.string.pref_key_open_links_in_apps_always)'
-# Fox pictures (error pages, empty states, AI and alert screens) become the CrowNest badge.
+# Firefox's fox pictures (error pages, empty states, AI and alert screens) become the Seafox badge.
 for d in fox_ai_on_state fox_exclamation_alert fox_expressive_face_tail expressive_firefox illustration_fox_box_inside_light; do
   test -f "$F/src/main/res/drawable/$d.xml" || { echo "rebrand: $d.xml is gone upstream" >&2; exit 1; }
   cp "$K/branding/out/main/res/drawable/ic_firefox.xml" "$F/src/main/res/drawable/$d.xml"

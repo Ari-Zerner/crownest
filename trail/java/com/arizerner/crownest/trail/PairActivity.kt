@@ -7,7 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.mozilla.fenix.R
 
-/** "Connect CrowNest to Keel?": opened by Keel's pairing link. Any page can open it, so nothing happens without a tap. */
+/** "Connect Seafox to Keel?": opened by Keel's pairing link. Any page can open it, so nothing happens without a tap. */
 class PairActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

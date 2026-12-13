@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CrowNest's icon (a crow in a ship's crow's nest) -> every place Firefox's logo appears in Fenix's resources.
+"""Seafox's icon (a fox's head above a wave) -> every place Firefox's logo appears in Fenix's resources.
 Run on the box after changing the art: imgpy branding/make.py; commit branding/out. rebrand.sh copies it over upstream in CI.
 Image sizes match upstream's, so layouts don't shift."""
 import io, pathlib, shutil, subprocess, tempfile
@@ -7,14 +7,17 @@ from PIL import Image
 OUT = pathlib.Path(__file__).parent / 'out'
 PURPLE, LAV, PALE, DEEP = '#590896', '#CBB2E6', '#F7F1FC', '#21033C'
 # 108x108 adaptive-icon canvas; everything that matters sits in the central 66.
-CROW = 'M39,56C37,42 41,27 52,26C58,25.5 62.5,28.5 64,33L76,37.5L63.5,40.5C64,46 63.5,51 65,56Z'
-EYE = 'M57.2,31.2a2.1,2.1 0,1 0,0.01 0Z'
-RIM = 'M33,53L75,53A2.5,2.5 0,0 1,75 58L33,58A2.5,2.5 0,0 1,33 53Z'
-TUBS = ['M35.5,60.5L44.5,60.5L46,74L39,74Z', 'M47.5,60.5L60.5,60.5L59.5,74L48.5,74Z', 'M63.5,60.5L72.5,60.5L69,74L62,74Z']
-MAST = 'M51,76.5L57,76.5L57,108L51,108Z'
-MASTS = 'M51,76.5L57,76.5L57,84L51,84Z'   # short mast for free-standing uses
-def shapes(crow, eye, nest, mast=MAST):
-    return [(crow, CROW), (eye, EYE), (nest, RIM)] + [(nest, t) for t in TUBS] + [(nest, mast)]
+# Seafox (Ari, #browser 6754: "keeping the Firefox connection with Keel's nautical flavor. Icon to match"): a fox's head above a wave.
+HEAD = 'M32,20L44,32Q54,29 64,32L76,20L79,46L54,68L29,46Z'
+MASK = 'M30,47Q42,45 50,54L54,60L58,54Q66,45 78,47L54,68Z'
+NOSE = 'M50.5,64L57.5,64L54,68.5Z'
+EYES = 'M41.4,42a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0ZM61.4,42a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0Z'
+EARS = 'M35,25L42,32L37,36ZM73,25L66,32L71,36Z'
+WAVE = 'M0,74Q9,68 18,74T36,74T54,74T72,74T90,74T108,74L108,108L0,108Z'
+WAVEB = 'M18,74Q27,68 36,74T54,74T72,74T90,74A16,16 0,0 1 74,90L34,90A16,16 0,0 1 18,74Z'   # inside the badge
+WAVES = 'M24,76Q31.5,71 39,76T54,76T69,76T84,76L84,82L24,82Z'   # short wave for free-standing uses
+def shapes(fox, face, deep, wave=WAVE):
+    return [(fox, HEAD), (face, EARS), (face, MASK), (deep, EYES), (deep, NOSE), (deep, wave)]
 def svg(sh, w=108, h=108, box='0 0 108 108', bg='', extra=''):
     p = ''.join(f'<path fill="{c}" fill-rule="evenodd" d="{d}"/>' for c, d in sh if c)
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="{box}">{bg}{p}{extra}</svg>'
@@ -24,7 +27,6 @@ def vector(sh, size=108, vp=108, dx=0, dy=0):
             f'    android:width="{size}dp" android:height="{size}dp" android:viewportWidth="{vp}" android:viewportHeight="{vp}">\n'
             f'    <group android:translateX="{dx}" android:translateY="{dy}">{p}\n    </group>\n</vector>\n')
 BADGE = 'M34,18L74,18A16,16 0,0 1,90 34L90,74A16,16 0,0 1,74 90L34,90A16,16 0,0 1,18 74L18,34A16,16 0,0 1,34 18Z'
-MASTB = 'M51,76.5L57,76.5L57,90L51,90Z'   # mast to the badge's edge
 def render(s, w, h):
     with tempfile.TemporaryDirectory() as t:
         t = pathlib.Path(t); (t/'a.svg').write_text(s)
@@ -36,23 +38,23 @@ def xml(path, text):
     path = OUT / path; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(text)
 shutil.rmtree(OUT, ignore_errors=True)
 BG = LAV
-full = shapes(DEEP, LAV, PURPLE)
+full = shapes(PURPLE, PALE, DEEP)
 # In the app the logo sits on light, dark and private backgrounds alike, so it carries its own.
-badge = [(BG, BADGE)] + shapes(DEEP, LAV, PURPLE, MASTB)
-# A hole for the eye, so one-colour uses work on any background.
-mono = [('#FFFFFFFF', CROW[:-1] + 'ZM57.2,31.2a2.1,2.1 0,1 1,-0.01 0Z')] + [('#FFFFFFFF', d) for d in [RIM, *TUBS]]
+badge = [(BG, BADGE)] + shapes(PURPLE, PALE, DEEP, WAVEB)
+# Holes for the eyes, so one-colour uses work on any background.
+mono = [('#FFFFFFFF', HEAD + EYES)]
 D = 'main/res/drawable/'
 xml('release/res/drawable/ic_launcher_foreground.xml', vector(full))
 xml(D + 'ic_launcher_foreground.xml', vector(full))
-xml(D + 'ic_launcher_monochrome.xml', vector(mono + [('#FFFFFFFF', MAST)]))
-xml(D + 'ic_splash_logo.xml', vector([('@color/fx_mobile_tertiary', d) for _, d in mono + [('', MASTS)]]))
+xml(D + 'ic_launcher_monochrome.xml', vector(mono + [('#FFFFFFFF', WAVE)]))
+xml(D + 'ic_splash_logo.xml', vector([('@color/fx_mobile_tertiary', d) for _, d in mono + [('', WAVES)]]))
 xml(D + 'ic_firefox.xml', vector(badge, vp=72, dx=-18, dy=-18))
-xml(D + 'ic_status_logo.xml', vector([('@android:color/white', d) for _, d in mono + [('', MASTS)]], size=24, vp=62, dx=-23, dy=-24))
+xml(D + 'ic_status_logo.xml', vector([('@android:color/white', d) for _, d in mono + [('', WAVES)]], size=24, vp=62, dx=-23, dy=-24))
 for dens, px in dict(mdpi=48, hdpi=76, xhdpi=96, xxhdpi=144, xxxhdpi=192).items():
     box = '18 18 72 72'   # what a launcher shows of the adaptive icon
     webp(svg(full, box=box, bg=f'<rect x="18" y="18" width="72" height="72" rx="16" fill="{BG}"/>'), f'release/res/mipmap-{dens}/ic_launcher.webp', px, px)
     webp(svg(full, box=box, bg=f'<defs><clipPath id="c"><circle cx="54" cy="54" r="36"/></clipPath></defs><circle cx="54" cy="54" r="36" fill="{BG}"/>').replace('<path', '<path clip-path="url(#c)"'), f'release/res/mipmap-{dens}/ic_launcher_round.webp', px, px)
-def text(c, x, y, size): return f'<text x="{x}" y="{y}" font-family="Noto Sans" font-weight="bold" font-size="{size}" fill="{c}" textLength="{size*4.5}" lengthAdjust="spacingAndGlyphs">CrowNest</text>'
+def text(c, x, y, size): return f'<text x="{x}" y="{y}" font-family="Noto Sans" font-weight="bold" font-size="{size}" fill="{c}" textLength="{size*3.3}" lengthAdjust="spacingAndGlyphs">Seafox</text>'
 for name, c in (('normal', PURPLE), ('private', PALE)):
     for dens, (w, h) in dict(mdpi=(277,80), hdpi=(414,120), xhdpi=(552,160), xxhdpi=(828,239), xxxhdpi=(1103,319)).items():
         webp(svg(badge, 277, 80, '18 18 249.3 72', extra=text(c, 101, 65, 33)), f'release/res/drawable-{dens}/ic_logo_wordmark_{name}.webp', w, h)

@@ -3,7 +3,7 @@
     <string name="pref_key_keel_trail" translatable="false">pref_key_keel_trail</string>
     <string name="keel_trail_title" translatable="false">Share tabs with Keel</string>
     <string name="keel_trail_summary" translatable="false">Addresses, titles and times of open tabs and visited pages. Never private tabs.</string>
-    <string name="keel_pair_title" translatable="false">Connect CrowNest to Keel?</string>
+    <string name="keel_pair_title" translatable="false">Connect Seafox to Keel?</string>
     <string name="keel_pair_message" translatable="false">Keel will see the addresses, titles and times of your open tabs and the pages you visit, and can group, close and open tabs. Private tabs never leave this phone. You can turn this off in Settings.</string>
     <string name="keel_pair_connect" translatable="false">Connect</string>
     <string name="keel_pair_wait" translatable="false">Connecting…</string>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Firefox -> CrowNest in the app's own text, every language (run by rebrand.sh from the upstream checkout's root).
+"""Firefox -> Seafox in the app's own text, every language (run by rebrand.sh from the upstream checkout's root).
 Kept as Firefox: text that means Mozilla's Firefox itself (the browser on Ari's computer, Sync, Mozilla's terms)."""
 import pathlib, re, sys
 RES = pathlib.Path('mobile/android/fenix/app/src/main/res')
@@ -10,7 +10,7 @@ EL = re.compile(r'(<!--.*?-->)|(<string\b[^>]*?\bname="([^"]+)"[^>]*>)(.*?)(</st
 done = {}
 def sub(m):
     if m[1] or KEEP.match(m[3]): return m[0]
-    t = m[4].replace('Firefox', 'CrowNest')
+    t = m[4].replace('Firefox', 'Seafox')
     if t != m[4]: done.setdefault(path.parent.name, set()).add(m[3])
     return m[2] + t + m[5]
 for path in sorted(RES.glob('values*/*strings.xml')):
