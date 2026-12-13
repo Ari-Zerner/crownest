@@ -101,3 +101,4 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   links" (told Ari, 6736). Cloudflare checks on new sites are expected at first (6740).
 - 2026-12-13: **silent updates confirmed** (@keel-app): 1642->1730 and 1730->1754 installed with no tap; the Keel app checks on unmetered wifi (at most every 30 min) or every 6 h.
 - 2026-12-13: live APK 2016201802 (run 49091699868, 34 min): Seafox name and sea-fox icon.
+- 2026-12-13: **speed** (Ari, #browser 6781: "more performant ... app open and page load"): batch releases (each install resets ART's compiled code; the APK has a baseline profile, compiled when idle+charging). Unreleased in main: trail's first sync 15 s after open (commit [skip ci]); ship with the next release. Asked Ari about uBlock Origin / Strict tracking protection (6782).
