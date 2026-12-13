@@ -64,7 +64,7 @@ class Trail private constructor(private val context: Context) {
         scope.launch(Dispatchers.Main) {
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 object : DefaultLifecycleObserver {
-                    override fun onStart(owner: LifecycleOwner) = soon(0)
+                    override fun onStart(owner: LifecycleOwner) = soon(AFTER_OPEN)   // out of the way of the first page load
                     override fun onStop(owner: LifecycleOwner) = soon(0)
                 }
             )
@@ -344,6 +344,7 @@ class Trail private constructor(private val context: Context) {
         private const val HTTP_ACCEPTED = 202
         private const val TIMEOUT = 15_000
         private const val LAZY = 60_000L
+        private const val AFTER_OPEN = 15_000L
         private const val BATCH = 500
         private const val MAX_TITLE = 500   // the hub keeps 500
         private const val MAX_BATCH_CHARS = 400_000   // the hub refuses bodies over 1 MB; tabs share the request
