@@ -43,7 +43,8 @@ def db():
     CREATE TABLE IF NOT EXISTS visits(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
     CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY, device TEXT, body TEXT, made INT, done INT, ok INT, note TEXT);
     CREATE TABLE IF NOT EXISTS closed(list TEXT, made INT, url TEXT, title TEXT);
-    CREATE TABLE IF NOT EXISTS usage(device TEXT, t INT, path TEXT, ping TEXT);""")
+    CREATE TABLE IF NOT EXISTS usage(device TEXT, t INT, path TEXT, ping TEXT);
+    CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
     return c
@@ -116,6 +117,7 @@ def opened(c, m):
 
 # Android's answer to "is this version compiled ahead of time?" (androidx ProfileVerifier), as the phone reports it.
 MAX_USAGE = 500
+USAGE_DAYS = 180   # raw records kept this long, then daily totals
 COMPILED = ('compiled', 'queued', 'not-compiled')
 
 
@@ -186,6 +188,8 @@ def ingest(a):
                 shutil.rmtree(p)
             else:
                 os.unlink(p)
+        with c:
+            roll_up(c)
         publish(c)
     if paired:
         tell("Ari's phone just connected CrowNest to Keel. Check it with: crownest-tabs status. Then tell Ari in #browser.")
@@ -238,6 +242,26 @@ def search(a):
         print(time.strftime('%F %H:%MZ', time.gmtime(r['t'] / 1000)), r['title'][:90], r['url'][:200], sep='  ')
 
 
+def roll_up(c):
+    """Raw usage records older than USAGE_DAYS become daily totals, so the table (and the off-site backup) stays bounded (@ops)."""
+    t0 = now() - USAGE_DAYS * DAY
+    old = c.execute('SELECT rowid, t, ping FROM usage WHERE t<? LIMIT 2000', (t0,)).fetchall()
+    for r in old:
+        day = time.strftime('%F', time.gmtime(r['t'] / 1000))
+        for kind, name, n in tally(json.loads(r['ping'])):
+            c.execute('INSERT INTO usage_daily VALUES(?,?,?,?) ON CONFLICT(day,kind,name) DO UPDATE SET n=n+excluded.n', (day, kind, name, n))
+        c.execute('DELETE FROM usage WHERE rowid=?', (r['rowid'],))
+
+
+def tally(p):
+    for e in p.get('events') or []:
+        if isinstance(e, dict):
+            yield 'event', f"{e.get('category')}.{e.get('name')}", 1
+    for name, val in ((p.get('metrics') or {}).get('counter') or {}).items():
+        if isinstance(val, int):
+            yield 'counter', name, val
+
+
 def usage(a):
     """How Seafox gets used: Glean event and counter totals from the phone's usage records."""
     m = re.fullmatch(r'([0-9]+)([hd])', a.since) or sys.exit('--since is like 12h or 7d')
@@ -246,14 +270,13 @@ def usage(a):
     for r in db().execute('SELECT path, ping FROM usage WHERE t>=?', (t0,)):
         kind = (r['path'].split('/') + [''] * 5)[3] or '?'   # /submit/<app>/<ping name>/<version>/<id>
         pings[kind] = pings.get(kind, 0) + 1
-        p = json.loads(r['ping'])
-        for e in p.get('events') or []:
-            if isinstance(e, dict):
-                k = f"{e.get('category')}.{e.get('name')}"
-                events[k] = events.get(k, 0) + 1
-        for name, val in ((p.get('metrics') or {}).get('counter') or {}).items():
-            if isinstance(val, int):
-                counters[name] = counters.get(name, 0) + val
+        for kind, k, n in tally(json.loads(r['ping'])):
+            d = events if kind == 'event' else counters
+            d[k] = d.get(k, 0) + n
+    for r in db().execute('SELECT kind, name, sum(n) n FROM usage_daily WHERE day>=? GROUP BY kind, name',
+                          (time.strftime('%F', time.gmtime(t0 / 1000)),)):
+        d = events if r['kind'] == 'event' else counters
+        d[r['name']] = d.get(r['name'], 0) + r['n']
     print('pings:', ', '.join(f'{k} {v}' for k, v in sorted(pings.items())) or 'none')
     for title, d in (('events', events), ('counters', counters)):
         print(f'\n{title}:')

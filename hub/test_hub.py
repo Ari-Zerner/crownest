@@ -133,6 +133,14 @@ try:
             'metrics': {'counter': {'tabs.opened': 4}}}}, {'path': 'x', 'ping': 'not a dict'}]}); cli('ingest')
     u = cli('usage')
     assert '3  menu.opened' in u and '4  tabs.opened' in u and 'events 1' in u, u
+
+    q = sqlite3.connect(R / 'private/trail.db')
+    q.execute('UPDATE usage SET t=t-200*86400000'); q.commit(); q.close()
+    cli('ingest')
+    u = cli('usage', '--since', '365d')
+    assert '3  menu.opened' in u and '4  tabs.opened' in u, u
+    q = sqlite3.connect(R / 'private/trail.db')
+    assert q.execute('SELECT count(*) FROM usage').fetchone()[0] == 0 and q.execute('SELECT count(*) FROM usage_daily').fetchone()[0] == 2
     cli('reopen', saved)
     back = A.sync({})[1]['commands'][0]
     assert (back['do'], back['urls']) == ('open', ['https://a.example/x'])
