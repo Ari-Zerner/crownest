@@ -22,9 +22,9 @@ python3 "$K/brand-strings.py"   # "Firefox" in popups, settings and notification
 # Seafox's own icon and wordmarks in place of Firefox's (branding/make.py), including every alternative app icon.
 cp -r "$K/branding/out/." "$F/src/"
 for f in "$F"/src/main/res/drawable/ic_launcher_foreground_*.xml; do cp "$K/branding/out/main/res/drawable/ic_launcher_foreground.xml" "$f"; done
-rep $F/src/main/res/values/colors.xml '<color name="ic_launcher_background">#FDFDFD</color>' '<color name="ic_launcher_background">#CBB2E6</color>'
+rep $F/src/main/res/values/colors.xml '<color name="ic_launcher_background">#FDFDFD</color>' '<color name="ic_launcher_background">#C9E9F2</color>'
 # The release build overrides it with a dark grey, which hid the crow on the home screen (Ari, #browser 6663).
-rep $F/src/release/res/values/colors.xml '<color name="ic_launcher_background">@color/photonInk80</color>' '<color name="ic_launcher_background">#CBB2E6</color>'
+rep $F/src/release/res/values/colors.xml '<color name="ic_launcher_background">@color/photonInk80</color>' '<color name="ic_launcher_background">#C9E9F2</color>'
 # No usage data to Mozilla (Ari, #browser 6596: "Turn it off"). Fixed to off in code, whatever an earlier version saved on the phone;
 # TELEMETRY=false also makes the app's metric switches do nothing. Crash reports stay on upstream's default: ask each time.
 rep $G "buildConfigField 'boolean', 'TELEMETRY', 'true'" "buildConfigField 'boolean', 'TELEMETRY', 'false'"
