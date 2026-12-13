@@ -103,14 +103,15 @@ jobs:
           (while sleep 60; do echo "MON $(free -m | sed -n 2,3p | tr -s ' ' | tr '\n' ' ') | $(df -h / | tail -1)"; done) &
           NOLINT="-x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease"
           # The box signs: a debug signature left on an AAB would stay beside ours and Play would refuse it.
+          VCODE=$(( 2016300000 + ($(date -u +%s) - 1797120000) / 60 ))   # minutes since 2026-12-13 00:00 UTC; always rising
           if [ "$DIST" = play ]; then TASK=":app:bundleRelease -PdisableDebugSigning"; else TASK=:app:assembleRelease; fi
           # Phase 1: compile everything (Kotlin daemon + Gradle at 3 GB each).
-          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1536m" -PversionName="$VERSION" \
+          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1536m" -PversionName="$VERSION" -PversionCode="$VCODE" \
             :app:compileReleaseKotlin :app:compileReleaseJavaWithJavac $NOLINT
           # Phase 2: free the compilers' memory, then shrink/package with R8 in one 6 GB Gradle (R8 OOMed at 3 GB).
           ./mach gradle -p mobile/android/fenix --stop || true
           pkill -f KotlinCompileDaemon || true; sleep 5; free -m
-          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1536m" -PversionName="$VERSION" \
+          ./mach gradle -p mobile/android/fenix -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1536m" -PversionName="$VERSION" -PversionCode="$VCODE" \
             $TASK $NOLINT
           mkdir -p ../out; find . -path '*fenix*/outputs/*' \( -name '*arm64*.apk' -o -name '*.aab' \) -newer mozconfig -print -exec cp {} ../out/ \;
           ls -la ../out; du -sh ~/.gradle/caches/* || true

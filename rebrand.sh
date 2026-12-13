@@ -100,6 +100,9 @@ rep $F/src/main/res/xml/preferences.xml '            android:key="@string/pref_k
             android:summary="@string/keel_trail_summary"
             android:title="@string/keel_trail_title" />
 '
+# versionCode from CI's clock (-PversionCode, minutes since 2026-12-13 on top of upstream's last code), not upstream's
+# generator: its value came back unchanged from Gradle's cache on two builds an hour apart (2016201842 twice, 2026-12-13).
+rep $G '                def versionCodeOverride = Config.generateFennecVersionCode(abi)' '                def versionCodeOverride = project.hasProperty("versionCode") ? (project.property("versionCode") as Integer) : Config.generateFennecVersionCode(abi)'
 # Off-history tabs (Ari, #browser 6821/6823; trail/QuietTabs.kt): normal logins, nothing saved to history, autofill, the home
 # page, Recently closed or Keel. A switch in the menu's More list, a "Off-history tab" home-screen shortcut, a mark in the tabs list.
 MC=$F/src/main/java/org/mozilla/fenix/components/menu
