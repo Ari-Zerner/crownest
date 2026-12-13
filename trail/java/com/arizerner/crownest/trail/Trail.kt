@@ -115,6 +115,15 @@ class Trail private constructor(private val context: Context) {
         }
     }
 
+    /** A tab was switched to off-history: drop its current page if not yet sent. */
+    fun forget(tab: String) {
+        scope.launch {
+            val v = latest.remove(tab) ?: return@launch
+            load()
+            if (waiting.remove(v)) save()
+        }
+    }
+
     private fun keep(v: Visit) {
         load()
         if (v !in waiting) waiting.addLast(v)
@@ -199,7 +208,7 @@ class Trail private constructor(private val context: Context) {
         val data = core.tabGroupRepository.tabGroupDataFlow.first()
         val tabs = JSONArray()
         for (tab in core.store.state.tabs) {
-            val url = TrailRules.share(tab.content.url, tab.content.private) ?: continue
+            val url = TrailRules.share(tab.content.url, tab.content.private || QuietTabs.isQuiet(tab.id)) ?: continue
             val o = JSONObject().put("id", tab.id).put("url", url).put("title", tab.content.title.take(MAX_TITLE))
             tabs.put(o.put("last", tab.lastAccess).put("created", tab.createdAt).put("group", data.tabGroupAssignments[tab.id]))
         }

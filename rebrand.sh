@@ -100,6 +100,57 @@ rep $F/src/main/res/xml/preferences.xml '            android:key="@string/pref_k
             android:summary="@string/keel_trail_summary"
             android:title="@string/keel_trail_title" />
 '
+# Off-history tabs (Ari, #browser 6821/6823; trail/QuietTabs.kt): normal logins, nothing saved to history, autofill, the home
+# page, Recently closed or Keel. A switch in the menu's More list, a "Off-history tab" home-screen shortcut, a mark in the tabs list.
+MC=$F/src/main/java/org/mozilla/fenix/components/menu
+rep $MC/configuration/FenixMenuItem.kt '    data object MoveToNormalTabs : FenixMenuItem
+' '    data object MoveToNormalTabs : FenixMenuItem
+
+    /** Seafox: keep the current tab out of history (com.arizerner.crownest.trail.QuietTabs). */
+    data object KeelQuietTab : FenixMenuItem
+'
+rep $MC/configuration/BrowserMenuConfiguration.kt '                                    MoveToNormalTabs,
+' '                                    MoveToNormalTabs,
+                                    FenixMenuItem.KeelQuietTab,
+'
+rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs ->
+' '            FenixMenuItem.KeelQuietTab ->
+                com.arizerner.crownest.trail.QuietTabMenuItemProvider(
+                    context = context.applicationContext,
+                    browserStore = browserStore,
+                    target = target,
+                    scope = menuViewScope,
+                )
+
+            FenixMenuItem.MoveToNormalTabs ->
+'
+TI=$F/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems
+for f in $TI/TabGridTabItem.kt $TI/TabListTabItem.kt; do
+  rep $f 'text = tab.title.take(MAX_URI_LENGTH),' 'text = com.arizerner.crownest.trail.QuietTabs.mark(tab.id, tab.title.take(MAX_URI_LENGTH)),'
+done
+rep $F/src/main/java/org/mozilla/fenix/ext/BrowserState.kt '    lastOpenedNormalTab(excludedTabIds = excludedTabIds)?.let {' '    lastOpenedNormalTab(excludedTabIds = excludedTabIds + com.arizerner.crownest.trail.QuietTabs.ids.value)?.let {'
+rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
+            android:name="com.arizerner.crownest.trail.QuietTabActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+    </application>'
+# Home-screen shortcuts: upstream's point at Firefox's package, so Seafox's did nothing; plus the off-history one.
+SC=$F/src/release/res/xml/shortcuts.xml
+rep $SC 'android:targetPackage="org.mozilla.firefox"' 'android:targetPackage="com.arizerner.crownest"' 3
+rep $SC '</shortcuts>' '    <shortcut
+        android:shortcutId="keel_off_history_tab"
+        android:enabled="true"
+        android:icon="@drawable/ic_static_shortcut_tab"
+        android:shortcutShortLabel="@string/keel_quiet_shortcut"
+        android:shortcutLongLabel="@string/keel_quiet_shortcut_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arizerner.crownest"
+            android:targetClass="com.arizerner.crownest.trail.QuietTabActivity" />
+    </shortcut>
+</shortcuts>'
 # DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).
 # DIST=play: the AAB for Google Play (a backup only); arm64 only, as the APK already is through upstream's splits.
 DIST=${DIST:-apk}

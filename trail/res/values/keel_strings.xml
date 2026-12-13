@@ -9,4 +9,7 @@
     <string name="keel_pair_wait" translatable="false">Connecting…</string>
     <string name="keel_pair_done" translatable="false">Connected to Keel.</string>
     <string name="keel_pair_failed" translatable="false">Couldn’t connect. The link may have expired: ask Keel for a new one.</string>
+    <string name="keel_quiet_menu" translatable="false">Keep out of history</string>
+    <string name="keel_quiet_shortcut" translatable="false">Off-history tab</string>
+    <string name="keel_quiet_shortcut_long" translatable="false">New off-history tab</string>
 </resources>
