@@ -84,9 +84,11 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   `/root/.config/crownest/safebrowsing.key` (never print), GitHub secret `SAFEBROWSING_API_KEY`; it ships in the APK, as Firefox's does.
   Secret set 2026-12-12 (Ari's OK, #browser 6623). Live since 2016201722
   (2026-12-12); not yet seen working on a phone (test page: https://testsafebrowsing.appspot.com/s/phishing.html).
+- 2026-12-13: live APK is 2016201730 (run 49042125759, 35 min), the first with tab syncing; hub live and reviewed (d32d724). Asked Ari in
+  #browser to say when the update is on the phone; then run `crownest-tabs pair` and post the link right away (15 min). No real phone has synced yet.
 - Next: the trail + tab management MVP, design in `DESIGN-tabs.md` (Ari tapped "Build it", #browser 6633, on the plan
   naming crownest.arizerner.com, what's sent, and keeping history until Ari says otherwise). Box side is `hub/` (tests: `hub/test_hub.py`),
-  with ops for review 2026-12-13 UTC; ops runs `hub/install.sh`. Phone side is `trail/` (package
+  reviewed by ops; send changes to ops, which runs `hub/install.sh`. Phone side is `trail/` (package
   `com.arizerner.crownest.trail`, wired in by rebrand.sh; `trail/test` runs in CI before each build). Idle until paired: `crownest-tabs pair`. Root re-checks every
   phone signature in `ingest`, so the web side is only a mailbox (@ops's review). To do with the next phone change: split a batch
   that would pass the hub's 1 MB limit (500 visits with very long addresses), or that phone's syncs would stick. `upstream-check` (daily timer, via ops)
