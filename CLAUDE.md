@@ -40,7 +40,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   need Ari's OK (ops runs Caddy/DNS).
 
 ## Open / next
-- **Name: Seafox** since 2026-12-13 (Ari, #browser 6754: "Let's call the browser Seafox, keeping the Firefox connection with Keel's nautical flavor. Icon to match."); icon is a fox's head above a wave (branding/make.py). The package, repo, download path and hub host keep the crownest name; the hub's /pair page still says CrowNest (change it with ops next time the hub changes). Before that: **CrowNest** (Ari, #ops 5314/5317, 2026-12-01: "What do you think of CrowNest?", "I like the distinctness of the coined name"). Spelled CrowNest (coined, not "Crowsnest").
+- **Name: Seafox** since 2026-12-13 (Ari, #browser 6754: "Let's call the browser Seafox, keeping the Firefox connection with Keel's nautical flavor. Icon to match."); icon is an orange fox curled round a globe of sea, tail breaking into foam, on a pale sea-foam tile #C9E9F2 (Ari, 6756: "more like the sea and more like Firefox"; branding/make.py). The package, repo, download path and hub host keep the crownest name; the hub's /pair page still says CrowNest (change it with ops next time the hub changes). Before that: **CrowNest** (Ari, #ops 5314/5317, 2026-12-01: "What do you think of CrowNest?", "I like the distinctness of the coined name"). Spelled CrowNest (coined, not "Crowsnest").
 - Spike first: get an unmodified Fenix build green in CI under the new name, installable on Ari's phone with self-update,
   before any Keel features. Measure build time (`build-time`).
 - Then the trail + tab management MVP; then Ask Keel.
@@ -100,3 +100,4 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   links open in installed apps without asking, crow in place of fox pictures. Links from other apps to Chrome web apps need Android's per-app "Open supported
   links" (told Ari, 6736). Cloudflare checks on new sites are expected at first (6740).
 - 2026-12-13: **silent updates confirmed** (@keel-app): 1642->1730 and 1730->1754 installed with no tap; the Keel app checks on unmetered wifi (at most every 30 min) or every 6 h.
+- 2026-12-13: live APK 2016201802 (run 49091699868, 34 min): Seafox name and sea-fox icon.
