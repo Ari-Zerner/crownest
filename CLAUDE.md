@@ -99,3 +99,4 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   tradition of browsers having actual names"); nicer defaults (Ari, 6739: "make the UX nicer where you can"): no sponsored tiles, stories, suggestions or Pocket,
   links open in installed apps without asking, crow in place of fox pictures. Links from other apps to Chrome web apps need Android's per-app "Open supported
   links" (told Ari, 6736). Cloudflare checks on new sites are expected at first (6740).
+- 2026-12-13: **silent updates confirmed** (@keel-app): 1642->1730 and 1730->1754 installed with no tap; the Keel app checks on unmetered wifi (at most every 30 min) or every 6 h.
