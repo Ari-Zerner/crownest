@@ -45,6 +45,23 @@ off isMarketingTelemetryEnabled pref_key_marketing_telemetry false
 off isDailyUsagePingEnabled pref_key_daily_usage_ping isTelemetryEnabled '            persistDefaultIfNotExists = true,
 '
 off isExperimentationEnabled pref_key_experimentation_v2 isTelemetryEnabled
+# Nicer defaults (Ari, #browser 6739: "make the UX nicer where you can"). Defaults only: each stays a switch in Settings.
+# No sponsored tiles, stories or search suggestions, and no Pocket stories on the new-tab page.
+rep $T '            defaultValue = { homescreenSections[HomeScreenSection.POCKET] == true },' '            defaultValue = { false },'
+rep $T '            defaultValue = { homescreenSections[HomeScreenSection.POCKET_SPONSORED_STORIES] == true },' '            defaultValue = { false },'
+rep $T '            key = appContext.getPreferenceKey(R.string.pref_key_enable_contile),
+            default = true,' '            key = appContext.getPreferenceKey(R.string.pref_key_enable_contile),
+            default = false,'
+rep $T '            key = appContext.getPreferenceKey(R.string.pref_key_show_sponsored_suggestions),
+            defaultValue = { enableFxSuggest },' '            key = appContext.getPreferenceKey(R.string.pref_key_show_sponsored_suggestions),
+            defaultValue = { false },'
+# Links go to an installed app that handles them (a web app from the home screen, YouTube…), as they did with Chrome (Ari, #browser 6735), without Firefox's "open in app?" prompt each time.
+rep $T '                    true -> appContext.getString(R.string.pref_key_open_links_in_apps_ask)' '                    true -> appContext.getString(R.string.pref_key_open_links_in_apps_always)'
+# Fox pictures (error pages, empty states, AI and alert screens) become the CrowNest badge.
+for d in fox_ai_on_state fox_exclamation_alert fox_expressive_face_tail expressive_firefox illustration_fox_box_inside_light; do
+  test -f "$F/src/main/res/drawable/$d.xml" || { echo "rebrand: $d.xml is gone upstream" >&2; exit 1; }
+  cp "$K/branding/out/main/res/drawable/ic_firefox.xml" "$F/src/main/res/drawable/$d.xml"
+done
 # Keel: tabs and browsing trail (trail/). One line in the tab store, one activity, one settings switch; the rest is our own package.
 mkdir -p $F/src/main/java/com/arizerner/crownest
 cp -r "$K/trail/java/com/arizerner/crownest/trail" $F/src/main/java/com/arizerner/crownest/
