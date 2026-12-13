@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="keel_app_label" translatable="false">Browser</string>
     <string name="pref_key_keel_trail" translatable="false">pref_key_keel_trail</string>
     <string name="keel_trail_title" translatable="false">Share tabs with Keel</string>
     <string name="keel_trail_summary" translatable="false">Addresses, titles and times of open tabs and visited pages. Never private tabs.</string>

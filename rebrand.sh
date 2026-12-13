@@ -13,7 +13,8 @@ G=$F/build.gradle
 rep $G 'applicationId "org.mozilla"' 'applicationId "com.arizerner"'
 rep $G 'applicationIdSuffix ".firefox"' 'applicationIdSuffix ".crownest"'
 rep $G '"sharedUserId": "org.mozilla.firefox.sharedID",' '"sharedUserId": "com.arizerner.crownest.sharedID",' 2
-# App name (release channel)
+# App name (release channel). The home screen says "Browser" (below, keel_app_label) like Keel's other apps (Ari, #browser 6663);
+# app_name stays CrowNest because about 40 sentences inside the app are built from it.
 S=$F/src/release/res/values/static_strings.xml
 grep -n 'app_name' $S
 perl -pi -e 's#(<string name="app_name"[^>]*>)[^<]*(</string>)#${1}CrowNest${2}#' $S
@@ -23,6 +24,8 @@ python3 "$K/brand-strings.py"   # "Firefox" in popups, settings and notification
 cp -r "$K/branding/out/." "$F/src/"
 for f in "$F"/src/main/res/drawable/ic_launcher_foreground_*.xml; do cp "$K/branding/out/main/res/drawable/ic_launcher_foreground.xml" "$f"; done
 rep $F/src/main/res/values/colors.xml '<color name="ic_launcher_background">#FDFDFD</color>' '<color name="ic_launcher_background">#CBB2E6</color>'
+# The release build overrides it with a dark grey, which hid the crow on the home screen (Ari, #browser 6663).
+rep $F/src/release/res/values/colors.xml '<color name="ic_launcher_background">@color/photonInk80</color>' '<color name="ic_launcher_background">#CBB2E6</color>'
 # No usage data to Mozilla (Ari, #browser 6596: "Turn it off"). Fixed to off in code, whatever an earlier version saved on the phone;
 # TELEMETRY=false also makes the app's metric switches do nothing. Crash reports stay on upstream's default: ask each time.
 rep $G "buildConfigField 'boolean', 'TELEMETRY', 'true'" "buildConfigField 'boolean', 'TELEMETRY', 'false'"
@@ -51,6 +54,9 @@ rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                Pictu
             )' '                PictureInPictureMiddleware(),
                 com.arizerner.crownest.trail.TrailMiddleware(context),
             )'
+rep $F/src/main/AndroidManifest.xml '        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"' '        android:icon="@mipmap/ic_launcher"
+        android:label="@string/keel_app_label"'
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
             android:name="com.arizerner.crownest.trail.PairActivity"
             android:excludeFromRecents="true"

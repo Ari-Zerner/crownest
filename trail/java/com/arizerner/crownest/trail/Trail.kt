@@ -95,8 +95,8 @@ class Trail private constructor(private val context: Context) {
         val share = TrailRules.share(url, private) ?: return
         scope.launch {
             val v = latest[tab]
-            if (!paired || !on || v == null || v.url != share || v.title == title) return@launch
-            v.title = title
+            if (!paired || !on || v == null || v.url != share || v.title == title.take(MAX_TITLE)) return@launch
+            v.title = title.take(MAX_TITLE)
             if (v.shared) keep(v)   // sent again if it already went: the box replaces it by time and address
             soon(LAZY)
         }
@@ -163,7 +163,8 @@ class Trail private constructor(private val context: Context) {
         load()
         val (tabs, groups) = snapshot()
         val now = tabs.toString() + groups.toString()
-        val batch = waiting.take(BATCH)
+        var size = 0
+        val batch = waiting.take(BATCH).takeWhile { size += it.url.length + it.title.length + 40; size < MAX_BATCH_CHARS }
         val titles = batch.map { it.title }
         val acks = JSONObject(prefs.getString("acks", "{}")!!)
         val body = JSONObject().put("v", 1).put("visits", visits(batch))
@@ -185,7 +186,7 @@ class Trail private constructor(private val context: Context) {
         val tabs = JSONArray()
         for (tab in core.store.state.tabs) {
             val url = TrailRules.share(tab.content.url, tab.content.private) ?: continue
-            val o = JSONObject().put("id", tab.id).put("url", url).put("title", tab.content.title)
+            val o = JSONObject().put("id", tab.id).put("url", url).put("title", tab.content.title.take(MAX_TITLE))
             tabs.put(o.put("last", tab.lastAccess).put("created", tab.createdAt).put("group", data.tabGroupAssignments[tab.id]))
         }
         val groups = JSONArray()
@@ -344,6 +345,8 @@ class Trail private constructor(private val context: Context) {
         private const val TIMEOUT = 15_000
         private const val LAZY = 60_000L
         private const val BATCH = 500
+        private const val MAX_TITLE = 500   // the hub keeps 500
+        private const val MAX_BATCH_CHARS = 400_000   // the hub refuses bodies over 1 MB; tabs share the request
         private const val MAX_WAITING = 5000
         private const val MAX_TABS = 2000
         private const val MAX_ROUNDS = 6
