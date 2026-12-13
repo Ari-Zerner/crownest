@@ -95,3 +95,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   `com.arizerner.crownest.trail`, wired in by rebrand.sh; `trail/test` runs in CI before each build). Idle until paired: `crownest-tabs pair`. Root re-checks every
   phone signature in `ingest`, so the web side is only a mailbox (@ops's review). `upstream-check` (daily timer, via ops)
   wakes this session when Firefox has a newer release: set UPSTREAM to the tag, push, watch the build, publish.sh.
+- 2026-12-13: live APK 2016201770 (run 49070108525, 32 min): home-screen tile lavender and the name stays CrowNest (Ari, #browser 6667: "in keeping with the
+  tradition of browsers having actual names"); nicer defaults (Ari, 6739: "make the UX nicer where you can"): no sponsored tiles, stories, suggestions or Pocket,
+  links open in installed apps without asking, crow in place of fox pictures. Links from other apps to Chrome web apps need Android's per-app "Open supported
+  links" (told Ari, 6736). Cloudflare checks on new sites are expected at first (6740).
