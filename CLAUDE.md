@@ -86,6 +86,9 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
   (2026-12-12); not yet seen working on a phone (test page: https://testsafebrowsing.appspot.com/s/phishing.html).
 - 2026-12-13: live APK is 2016201730 (run 49042125759, 35 min), the first with tab syncing; hub live and reviewed (d32d724). Asked Ari in
   #browser to say when the update is on the phone; then run `crownest-tabs pair` and post the link right away (15 min). No real phone has synced yet.
+- 2026-12-13: Ari's Pixel 7a paired and synced (0 tabs: unconfirmed whether that's true or a bug; asked). **Chrome import** (Ari, #browser 6648: "I'll also
+  want a way to import my tabs from Chrome"): Ari shares Chrome's tabs to #browser through the Keel app; check the count, drop duplicates, and `crownest-tabs queue`
+  an `open` plan (100 addresses a step); group them if Ari added "sort them". First real list will show Chrome's format.
 - Next: the trail + tab management MVP, design in `DESIGN-tabs.md` (Ari tapped "Build it", #browser 6633, on the plan
   naming crownest.arizerner.com, what's sent, and keeping history until Ari says otherwise). Box side is `hub/` (tests: `hub/test_hub.py`),
   reviewed by ops; send changes to ops, which runs `hub/install.sh`. Phone side is `trail/` (package
