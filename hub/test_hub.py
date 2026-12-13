@@ -127,6 +127,8 @@ try:
     A.sync({'acks': [{'id': cmds[1]['id'], 'ok': False, 'note': 'gone'}]})
     cli('ingest')
     assert A.sync({})[1]['commands'] == [] and '1 failed' in cli('status')
+    A.sync({'app': {'code': 2016201900, 'compiled': 'compiled'}}); A.sync({'app': {'code': 'x', 'compiled': 'rm -rf'}}); cli('ingest')
+    assert 'app 2016201900 compiled' in cli('status')
     cli('reopen', saved)
     back = A.sync({})[1]['commands'][0]
     assert (back['do'], back['urls']) == ('open', ['https://a.example/x'])

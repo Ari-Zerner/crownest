@@ -43,6 +43,8 @@ def db():
     CREATE TABLE IF NOT EXISTS visits(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
     CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY, device TEXT, body TEXT, made INT, done INT, ok INT, note TEXT);
     CREATE TABLE IF NOT EXISTS closed(list TEXT, made INT, url TEXT, title TEXT);""")
+    if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
+        c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
     return c
 
 
@@ -111,6 +113,10 @@ def opened(c, m):
     return dev, int(stamp), json.loads(body)
 
 
+# Android's answer to "is this version compiled ahead of time?" (androidx ProfileVerifier), as the phone reports it.
+COMPILED = ('compiled', 'queued', 'not-compiled')
+
+
 def store_sync(c, m):
     got = opened(c, m)
     if not got:
@@ -118,6 +124,9 @@ def store_sync(c, m):
     dev, t, d = got
     if c.execute('UPDATE devices SET last=? WHERE id=? AND last<?', (t, dev, t)).rowcount != 1:
         return log('sync refused: unknown phone or repeat')
+    app = d.get('app')
+    if isinstance(app, dict) and isinstance(app.get('code'), int) and app.get('compiled') in COMPILED:
+        c.execute('UPDATE devices SET app=? WHERE id=?', (f"{app['code']} {app['compiled']}", dev))
     counts = []
     if isinstance(d.get('tabs'), list):
         c.execute('DELETE FROM tabs WHERE device=?', (dev,))
@@ -195,7 +204,8 @@ def status(a):
             return print('no phone is paired')
         n = lambda what: c.execute(f'SELECT count(*) FROM {what}', (d['id'],)).fetchone()[0]
         print(f"{d['id'][:8]} {d['name']}: last sync {ago(d['last'])} ago, {n('tabs WHERE device=?')} tabs, {n('groups WHERE device=? AND closed=0')} groups, "
-              f"{n('visits WHERE device=?')} visits, {n('commands WHERE device=? AND done IS NULL')} commands waiting, {n('commands WHERE device=? AND ok=0')} failed")
+              f"{n('visits WHERE device=?')} visits, {n('commands WHERE device=? AND done IS NULL')} commands waiting, {n('commands WHERE device=? AND ok=0')} failed"
+              + (f", app {d['app']}" if d['app'] else ''))
 
 
 def tabs(a):

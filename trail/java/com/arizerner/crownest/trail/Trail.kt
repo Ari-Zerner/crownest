@@ -3,6 +3,7 @@ package com.arizerner.crownest.trail
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.profileinstaller.ProfileVerifier
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -74,6 +75,18 @@ class Trail private constructor(private val context: Context) {
     private val paired get() = prefs.getBoolean("paired", false)
     private val on get() =
         PreferenceManager.getDefaultSharedPreferences(context).getBoolean(context.getString(R.string.pref_key_keel_trail), true)
+
+    /** This version, and whether Android compiled it ahead of time (from the profile installed with the update). */
+    private fun app(): JSONObject? = try {
+        val code = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        val st = ProfileVerifier.getCompilationStatusAsync().get()
+        val compiled = when {
+            st.isCompiledWithProfile -> "compiled"
+            st.hasProfileEnqueuedForCompilation() -> "queued"
+            else -> "not-compiled"
+        }
+        JSONObject().put("code", code).put("compiled", compiled)
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) { null }
 
     // ---- what happened in the browser -------------------------------------------------------------------------------
 
@@ -170,6 +183,7 @@ class Trail private constructor(private val context: Context) {
         val body = JSONObject().put("v", 1).put("visits", visits(batch))
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
+        app()?.let { body.put("app", it) }
         val reply = post(body.toString().toByteArray()) ?: return false
         sentTabs = now
         batch.forEachIndexed { i, v -> if (v.title == titles[i]) waiting.remove(v) }
