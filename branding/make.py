@@ -80,7 +80,32 @@ full = shapes()
 # In the app the logo sits on light, dark and private backgrounds alike, so it carries its own.
 badge = [(BG, BADGE)] + shapes()
 # One-colour uses (themed icon, status bar, splash): the silhouette.
-mono = [('#FFFFFFFF', d) for d in SILHOUETTE]
+def traced(svgtext, k=8):
+    """Render a black-and-white drawing and trace its white parts back into one even-odd path (holes and all)."""
+    import numpy, contourpy
+    a = numpy.asarray(render(svgtext, 108 * k, 108 * k).convert('L'), dtype=float) / 255
+    a = numpy.pad(a, 1)
+    def rdp(pts, eps):
+        if len(pts) < 3: return pts
+        (x0, y0), (x1, y1) = pts[0], pts[-1]; dx, dy = x1 - x0, y1 - y0; n = math.hypot(dx, dy) or 1e-9
+        d = [abs(dy * (x - x0) - dx * (y - y0)) / n for x, y in pts]; i = max(range(len(d)), key=d.__getitem__)
+        return rdp(pts[:i + 1], eps)[:-1] + rdp(pts[i:], eps) if d[i] > eps else [pts[0], pts[-1]]
+    out = []
+    for line in contourpy.contour_generator(z=a).lines(.5):
+        pts = [((x - 1) / k, (y - 1) / k) for x, y in line]
+        half = len(pts) // 2; pts = rdp(pts[:half + 1], .06)[:-1] + rdp(pts[half:], .06)
+        if len(pts) > 2: out.append(P(pts))
+    return ''.join(out)
+# One-colour uses (themed icon, splash, status bar): the drawing in one colour, its parts set apart by thin gaps,
+# with the waves, eyes and nose cut out, so it still reads as a fox and a sea.
+CUT = 1.7
+MONO = traced(svg([('#fff', CURL), ('#fff', TAIL), ('#fff', BUBBLES), ('#fff', GLOBE)], bg='<rect width="108" height="108" fill="#000"/>',
+                  extra=f'<circle cx="{GX}" cy="{GY}" r="{GR + CUT / 2}" fill="none" stroke="#000" stroke-width="{CUT}"/>'
+                        + ''.join(f'<path fill="#000" d="{band(w, t)}"/>' for w, t in ((W1, 1.8), (W2, 1.8), (W3, 1.6)))
+                        + f'<path d="{HEAD}" fill="#000" stroke="#000" stroke-width="{2 * CUT}" stroke-linejoin="round"/>'
+                        + f'<path d="{HEAD}" fill="#fff"/><path d="{EYES}{NOSE}" fill="#000"/>'
+                        + f'<path d="{MASK}" fill="none" stroke="#000" stroke-width="1" stroke-linejoin="round"/>'))
+mono = [('#FFFFFFFF', MONO)]
 D = 'main/res/drawable/'
 xml('release/res/drawable/ic_launcher_foreground.xml', vector(full))
 xml(D + 'ic_launcher_foreground.xml', vector(full))
