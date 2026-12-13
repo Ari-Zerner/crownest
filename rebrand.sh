@@ -18,7 +18,11 @@ S=$F/src/release/res/values/static_strings.xml
 grep -n 'app_name' $S
 perl -pi -e 's#(<string name="app_name"[^>]*>)[^<]*(</string>)#${1}Seafox${2}#' $S
 grep -q '>Seafox</string>' $S
-python3 "$K/brand-strings.py"   # "Firefox" in popups, settings and notifications
+python3 "$K/brand-strings.py"   # every "Firefox" in the app's text (Ari, #browser 6784: "ALL references")
+# Text written into code rather than string files: the marketing-consent onboarding page's Spanish, French and German.
+M=$F/src/main/java/org/mozilla/fenix/onboarding/view/MarketingDataOnboardingPage.kt
+grep -q '"Ayude a Firefox a crecer"' $M || { echo "rebrand: marketing page text moved" >&2; exit 1; }
+perl -pi -e 's/Firefox(?!Theme)/Seafox/g' $M
 # Seafox's own icon and wordmarks in place of Firefox's (branding/make.py), including every alternative app icon.
 cp -r "$K/branding/out/." "$F/src/"
 for f in "$F"/src/main/res/drawable/ic_launcher_foreground_*.xml; do cp "$K/branding/out/main/res/drawable/ic_launcher_foreground.xml" "$f"; done
