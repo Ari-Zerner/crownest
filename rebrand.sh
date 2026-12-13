@@ -103,6 +103,15 @@ rep $F/src/main/res/xml/preferences.xml '            android:key="@string/pref_k
 # versionCode from CI's clock (-PversionCode, minutes since 2026-12-13 on top of upstream's last code), not upstream's
 # generator: its value came back unchanged from Gradle's cache on two builds an hour apart (2016201842 twice, 2026-12-13).
 rep $G '                def versionCodeOverride = Config.generateFennecVersionCode(abi)' '                def versionCodeOverride = project.hasProperty("versionCode") ? (project.property("versionCode") as Integer) : Config.generateFennecVersionCode(abi)'
+# Usage records for Keel, never Mozilla (Ari, #browser 6895: "redesign the UI based on how I actually interact with the browser,
+# so make sure you're logging"; trail/UsageUploader.kt). Firefox's own Glean records keep running while "Share tabs with Keel" is on,
+# and their uploader hands each ping to the signed Keel sync instead of the network. Everything else stays off: Mozilla's crash
+# pings (isTelemetryEnabled stays false), marketing, experiments.
+rep $F/src/main/java/org/mozilla/fenix/components/GleanHelper.kt '                ConceptFetchHttpUploader(
+                    lazy(LazyThreadSafetyMode.NONE) { client },
+                    supportsOhttp = true,
+                ),' '                com.arizerner.crownest.trail.UsageUploader(applicationContext),'
+rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt '            initializeGlean(this, logger, components.settings.isTelemetryEnabled, components.core.client)' '            initializeGlean(this, logger, com.arizerner.crownest.trail.Trail.get(this).usageOn(), components.core.client)'
 # Off-history tabs (Ari, #browser 6821/6823; trail/QuietTabs.kt): normal logins, nothing saved to history, autofill, the home
 # page, Recently closed or Keel. A switch in the menu's More list, a "Off-history tab" home-screen shortcut, a mark in the tabs list.
 MC=$F/src/main/java/org/mozilla/fenix/components/menu

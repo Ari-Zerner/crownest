@@ -129,6 +129,10 @@ try:
     assert A.sync({})[1]['commands'] == [] and '1 failed' in cli('status')
     A.sync({'app': {'code': 2016201900, 'compiled': 'compiled'}}); A.sync({'app': {'code': 'x', 'compiled': 'rm -rf'}}); cli('ingest')
     assert 'app 2016201900 compiled' in cli('status')
+    A.sync({'usage': [{'path': '/submit/com-arizerner-crownest/events/1/x', 'ping': {'events': [{'category': 'menu', 'name': 'opened'}] * 3,
+            'metrics': {'counter': {'tabs.opened': 4}}}}, {'path': 'x', 'ping': 'not a dict'}]}); cli('ingest')
+    u = cli('usage')
+    assert '3  menu.opened' in u and '4  tabs.opened' in u and 'events 1' in u, u
     cli('reopen', saved)
     back = A.sync({})[1]['commands'][0]
     assert (back['do'], back['urls']) == ('open', ['https://a.example/x'])

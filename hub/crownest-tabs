@@ -42,7 +42,8 @@ def db():
     CREATE TABLE IF NOT EXISTS groups(device TEXT, id TEXT, title TEXT, theme TEXT, closed INT, PRIMARY KEY(device,id));
     CREATE TABLE IF NOT EXISTS visits(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
     CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY, device TEXT, body TEXT, made INT, done INT, ok INT, note TEXT);
-    CREATE TABLE IF NOT EXISTS closed(list TEXT, made INT, url TEXT, title TEXT);""")
+    CREATE TABLE IF NOT EXISTS closed(list TEXT, made INT, url TEXT, title TEXT);
+    CREATE TABLE IF NOT EXISTS usage(device TEXT, t INT, path TEXT, ping TEXT);""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
     return c
@@ -114,6 +115,7 @@ def opened(c, m):
 
 
 # Android's answer to "is this version compiled ahead of time?" (androidx ProfileVerifier), as the phone reports it.
+MAX_USAGE = 500
 COMPILED = ('compiled', 'queued', 'not-compiled')
 
 
@@ -144,6 +146,15 @@ def store_sync(c, m):
     visits = [x for x in dicts(d.get('visits')) if web(x.get('url'))]
     for x in visits:
         c.execute('INSERT OR REPLACE INTO visits VALUES(?,?,?,?)', (dev, num(x.get('t')), x['url'], text(x.get('title'), 500)))
+    used = 0
+    for x in dicts(d.get('usage'))[:MAX_USAGE]:   # Firefox's own usage records (Glean pings), for redesigning around real use
+        if isinstance(x.get('ping'), dict):
+            ping = json.dumps(x['ping'])
+            if len(ping) <= 200_000:
+                used += 1
+                c.execute('INSERT INTO usage VALUES(?,?,?,?)', (dev, now(), text(x.get('path'), 300), ping))
+    if used:
+        counts.append(f'usage={used}')
     acks = dicts(d.get('acks'))
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
@@ -225,6 +236,29 @@ def search(a):
     for r in db().execute(f"""SELECT max(t) t, url, title FROM (SELECT t,url,title FROM visits UNION ALL SELECT last,url,title FROM tabs)
             WHERE t>=? AND {every} GROUP BY url ORDER BY t DESC LIMIT 100""", [t0, *(w.lower() for w in a.words for _ in range(2))]):
         print(time.strftime('%F %H:%MZ', time.gmtime(r['t'] / 1000)), r['title'][:90], r['url'][:200], sep='  ')
+
+
+def usage(a):
+    """How Seafox gets used: Glean event and counter totals from the phone's usage records."""
+    m = re.fullmatch(r'([0-9]+)([hd])', a.since) or sys.exit('--since is like 12h or 7d')
+    t0 = now() - int(m[1]) * (3600_000 if m[2] == 'h' else DAY)
+    events, counters, pings = {}, {}, {}
+    for r in db().execute('SELECT path, ping FROM usage WHERE t>=?', (t0,)):
+        kind = (r['path'].split('/') + [''] * 5)[3] or '?'   # /submit/<app>/<ping name>/<version>/<id>
+        pings[kind] = pings.get(kind, 0) + 1
+        p = json.loads(r['ping'])
+        for e in p.get('events') or []:
+            if isinstance(e, dict):
+                k = f"{e.get('category')}.{e.get('name')}"
+                events[k] = events.get(k, 0) + 1
+        for name, val in ((p.get('metrics') or {}).get('counter') or {}).items():
+            if isinstance(val, int):
+                counters[name] = counters.get(name, 0) + val
+    print('pings:', ', '.join(f'{k} {v}' for k, v in sorted(pings.items())) or 'none')
+    for title, d in (('events', events), ('counters', counters)):
+        print(f'\n{title}:')
+        for k, v in sorted(d.items(), key=lambda kv: -kv[1])[:a.top]:
+            print(f'{v:6}  {k}')
 
 
 def check(plan, known, groups):
@@ -319,6 +353,9 @@ if __name__ == '__main__':
     x = S.add_parser('queue')
     x.add_argument('plan')
     x.add_argument('--dry', action='store_true')
+    x = S.add_parser('usage')
+    x.add_argument('--since', default='30d')
+    x.add_argument('--top', type=int, default=60)
     S.add_parser('reopen').add_argument('list')
     S.add_parser('unpair').add_argument('device')
     a = P.parse_args()

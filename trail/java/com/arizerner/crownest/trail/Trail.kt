@@ -55,6 +55,7 @@ class Trail private constructor(private val context: Context) {
     private val syncing = Mutex()
     private val prefs by lazy { context.getSharedPreferences("keel_trail", Context.MODE_PRIVATE) }
     private val file by lazy { File(context.filesDir, "keel-trail.json") }
+    private val usageFile by lazy { File(context.filesDir, "keel-usage.jsonl") }   // Firefox's usage records waiting to go
     private val waiting = ArrayDeque<Visit>()   // not yet accepted by the box
     private val latest = HashMap<String, Visit>()   // each tab's current page
     private var loaded = false
@@ -115,6 +116,23 @@ class Trail private constructor(private val context: Context) {
         }
     }
 
+    /** Whether Firefox should keep usage records at all: only while "Share tabs with Keel" is on. Read once at start. */
+    fun usageOn() = on
+
+    /** One of Firefox's usage records (from [UsageUploader]): kept, one per line, until the box has it. */
+    fun usage(path: String, text: String) {
+        scope.launch {
+            if (!paired || !on || text.length > MAX_USAGE_PING) return@launch
+            val line = runCatching { JSONObject().put("path", path.take(MAX_PATH)).put("ping", JSONObject(text)).toString() }.getOrNull()
+                ?: return@launch
+            runCatching {
+                usageFile.appendText(line + "\n")
+                if (usageFile.length() > MAX_USAGE_FILE) usageFile.writeText(usageFile.readLines().takeLast(MAX_USAGE_LINES).joinToString("") { it + "\n" })
+            }
+            soon(LAZY)
+        }
+    }
+
     /** A tab was switched to off-history: drop its current page if not yet sent. */
     fun forget(tab: String) {
         scope.launch {
@@ -165,7 +183,7 @@ class Trail private constructor(private val context: Context) {
     private suspend fun syncAll() = syncing.withLock {
         if (!paired) return@withLock
         if (!on) {   // switched off: forget what's waiting
-            waiting.clear(); latest.clear(); sentTabs = ""; file.delete()
+            waiting.clear(); latest.clear(); sentTabs = ""; file.delete(); usageFile.delete()
             return@withLock
         }
         try {
@@ -193,14 +211,23 @@ class Trail private constructor(private val context: Context) {
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
+        val pending = runCatching { usageFile.readLines() }.getOrDefault(emptyList())
+        var used = 0
+        val usage = pending.takeWhile { used += it.length; used < MAX_USAGE_CHARS }
+        if (usage.isNotEmpty()) body.put("usage", JSONArray().apply { usage.forEach { l -> runCatching { put(JSONObject(l)) } } })
         val reply = post(body.toString().toByteArray()) ?: return false
+        if (usage.isNotEmpty()) runCatching {
+            // Records added while this was in flight are kept: only the lines that went are dropped.
+            val now = usageFile.readLines()
+            usageFile.writeText(now.drop(usage.size).joinToString("") { it + "\n" })
+        }
         sentTabs = now
         batch.forEachIndexed { i, v -> if (v.title == titles[i]) waiting.remove(v) }
         save()
         prefs.edit().putString("acks", "{}").commit()
         val commands = reply.optJSONArray("commands") ?: return false
         for (i in 0 until commands.length()) perform(commands.getJSONObject(i))
-        return commands.length() > 0 || waiting.size >= BATCH
+        return commands.length() > 0 || waiting.size >= BATCH || usage.size < pending.size
     }
 
     private suspend fun snapshot(): Pair<JSONArray, JSONArray> {
@@ -371,6 +398,11 @@ class Trail private constructor(private val context: Context) {
         private const val BATCH = 500
         private const val MAX_TITLE = 500   // the hub keeps 500
         private const val MAX_BATCH_CHARS = 400_000   // the hub refuses bodies over 1 MB; tabs share the request
+        private const val MAX_USAGE_CHARS = 250_000   // usage records per request (with visits and tabs, under the hub's 1 MB)
+        private const val MAX_USAGE_PING = 200_000
+        private const val MAX_USAGE_FILE = 5_000_000L   // offline for long: keep the newest
+        private const val MAX_USAGE_LINES = 500
+        private const val MAX_PATH = 300
         private const val MAX_WAITING = 5000
         private const val MAX_TABS = 2000
         private const val MAX_ROUNDS = 6
