@@ -12,4 +12,5 @@
     <string name="keel_quiet_menu" translatable="false">Keep out of history</string>
     <string name="keel_quiet_shortcut" translatable="false">Off-history tab</string>
     <string name="keel_quiet_shortcut_long" translatable="false">New off-history tab</string>
+    <string name="keel_reader_menu">Add to Reader</string>
 </resources>

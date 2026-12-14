@@ -121,13 +121,25 @@ rep $MC/configuration/FenixMenuItem.kt '    data object MoveToNormalTabs : Fenix
 
     /** Seafox: keep the current tab out of history (com.arizerner.crownest.trail.QuietTabs). */
     data object KeelQuietTab : FenixMenuItem
+
+    /** Seafox: follow this site in the reader app (com.arizerner.crownest.trail.ReaderMenuItemProvider). */
+    data object KeelReader : FenixMenuItem
 '
 rep $MC/configuration/BrowserMenuConfiguration.kt '                                    MoveToNormalTabs,
 ' '                                    MoveToNormalTabs,
                                     FenixMenuItem.KeelQuietTab,
+                                    FenixMenuItem.KeelReader,
 '
 rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs ->
-' '            FenixMenuItem.KeelQuietTab ->
+' '            FenixMenuItem.KeelReader ->
+                com.arizerner.crownest.trail.ReaderMenuItemProvider(
+                    browserStore = browserStore,
+                    tabsUseCases = useCases.tabsUseCases,
+                    target = target,
+                    scope = menuViewScope,
+                )
+
+            FenixMenuItem.KeelQuietTab ->
                 com.arizerner.crownest.trail.QuietTabMenuItemProvider(
                     context = context.applicationContext,
                     browserStore = browserStore,
