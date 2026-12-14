@@ -176,6 +176,33 @@ rep $SC '</shortcuts>' '    <shortcut
             android:targetClass="com.arizerner.crownest.trail.QuietTabActivity" />
     </shortcut>
 </shortcuts>'
+# Edge swipes like Chrome (Ari, #browser 7057): the left edge goes back as before; the right edge goes forward when the page has
+# somewhere to go forward to (Android reports which edge a back swipe came from). Anywhere else it is the usual back.
+H=$F/src/main/java/org/mozilla/fenix/HomeActivity.kt
+rep $H '            override fun handleOnBackPressed() {
+                if (shouldUsePredictiveBackLongPress()) {' '            // Seafox: true while a back swipe from the right edge is in progress.
+            private var fromRightEdge = false
+
+            override fun handleOnBackPressed() {
+                if (fromRightEdge) {
+                    fromRightEdge = false
+                    val tab = components.core.store.state.selectedTab
+                    if (tab != null && tab.content.canGoForward &&
+                        navHost.navController.currentDestination?.id == R.id.browserFragment
+                    ) {
+                        components.useCases.sessionUseCases.goForward(tab.id)
+                        return
+                    }
+                }
+                if (shouldUsePredictiveBackLongPress()) {'
+rep $H '            override fun handleOnBackStarted(backEvent: BackEventCompat) {
+' '            override fun handleOnBackStarted(backEvent: BackEventCompat) {
+                fromRightEdge = backEvent.swipeEdge == BackEventCompat.EDGE_RIGHT && !isButtonPress(backEvent)
+'
+rep $H '            override fun handleOnBackCancelled() {
+' '            override fun handleOnBackCancelled() {
+                fromRightEdge = false
+'
 # DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).
 # DIST=play: the AAB for Google Play (a backup only); arm64 only, as the APK already is through upstream's splits.
 DIST=${DIST:-apk}
