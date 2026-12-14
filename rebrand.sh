@@ -19,6 +19,7 @@ grep -n 'app_name' $S
 perl -pi -e 's#(<string name="app_name"[^>]*>)[^<]*(</string>)#${1}Seafox${2}#' $S
 grep -q '>Seafox</string>' $S
 python3 "$K/brand-strings.py"   # every "Firefox" in the app's text (Ari, #browser 6784: "ALL references")
+python3 "$K/branding/palette.py" apply mobile/android/android-components/components/ui/colors   # sea foam, not purple (Ari, #browser 6927)
 # Text written into code rather than string files: the marketing-consent onboarding page's Spanish, French and German.
 M=$F/src/main/java/org/mozilla/fenix/onboarding/view/MarketingDataOnboardingPage.kt
 grep -q '"Ayude a Firefox a crecer"' $M || { echo "rebrand: marketing page text moved" >&2; exit 1; }
