@@ -25,6 +25,8 @@ jobs:
       - run: |
           kotlinc trail/java/com/arizerner/crownest/trail/TrailRules.kt trail/test/RulesTest.kt -include-runtime -d rules.jar
           java -jar rules.jar
+          kotlinc trail/java/com/arizerner/crownest/trail/ShortcutRules.kt trail/test/ShortcutsTest.kt -include-runtime -d shortcuts.jar
+          java -jar shortcuts.jar
   fenix:
     needs: rules
     runs-on: ubuntu-latest

@@ -13,4 +13,8 @@
     <string name="keel_quiet_shortcut" translatable="false">Off-history tab</string>
     <string name="keel_quiet_shortcut_long" translatable="false">New off-history tab</string>
     <string name="keel_reader_menu">Add to Reader</string>
+    <string name="pref_key_keel_shortcuts" translatable="false">pref_key_keel_shortcuts</string>
+    <string name="keel_shortcuts_title" translatable="false">Address shortcuts</string>
+    <string name="keel_shortcuts_summary" translatable="false">Short words that open whole addresses, like az for arizerner.com</string>
+    <string name="keel_shortcuts_save" translatable="false">Save</string>
 </resources>

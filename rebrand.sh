@@ -203,6 +203,31 @@ rep $H '            override fun handleOnBackCancelled() {
 ' '            override fun handleOnBackCancelled() {
                 fromRightEdge = false
 '
+# Address shortcuts (Ari, #browser 7315: "az(/|$) expand to arizerner.com/ ... make a general way to do shortcuts"): the phone's own
+# list in Settings → Address shortcuts (trail/ShortcutRules.kt), applied to whatever is typed in the address bar before it opens.
+rep $F/src/main/java/org/mozilla/fenix/search/BrowserToolbarSearchMiddleware.kt '    private fun handleCommitingUrl(url: String) {
+' '    private fun handleCommitingUrl(typed: String) {
+        val url = com.arizerner.crownest.trail.Shortcuts.expand(uiContext, typed)
+'
+rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
+            android:name="com.arizerner.crownest.trail.ShortcutsActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
+    </application>'
+rep $F/src/main/res/xml/preferences.xml '            android:title="@string/keel_trail_title" />
+' '            android:title="@string/keel_trail_title" />
+
+        <androidx.preference.Preference
+            app:iconSpaceReserved="false"
+            android:key="@string/pref_key_keel_shortcuts"
+            android:summary="@string/keel_shortcuts_summary"
+            android:title="@string/keel_shortcuts_title">
+            <intent
+                android:targetPackage="com.arizerner.crownest"
+                android:targetClass="com.arizerner.crownest.trail.ShortcutsActivity" />
+        </androidx.preference.Preference>
+'
 # DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).
 # DIST=play: the AAB for Google Play (a backup only); arm64 only, as the APK already is through upstream's splits.
 DIST=${DIST:-apk}
