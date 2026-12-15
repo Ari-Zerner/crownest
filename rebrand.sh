@@ -50,6 +50,9 @@ off isMarketingTelemetryEnabled pref_key_marketing_telemetry false
 off isDailyUsagePingEnabled pref_key_daily_usage_ping isTelemetryEnabled '            persistDefaultIfNotExists = true,
 '
 off isExperimentationEnabled pref_key_experimentation_v2 isTelemetryEnabled
+# No "N trackers blocked" pill in the tab view or on the home screen (Ari, #browser 7301: "I don't need the "N trackers blocked" message").
+off showPrivacyReportInTabManager pref_key_privacy_report_tab_manager true
+off showPrivacyReportFeature pref_key_privacy_report '{ homescreenSections[HomeScreenSection.PRIVACY_REPORT] == true }'
 # Nicer defaults (Ari, #browser 6739: "make the UX nicer where you can"). Defaults only: each stays a switch in Settings.
 # No sponsored tiles, stories or search suggestions, and no Pocket stories on the new-tab page.
 rep $T '            defaultValue = { homescreenSections[HomeScreenSection.POCKET] == true },' '            defaultValue = { false },'
