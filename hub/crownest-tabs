@@ -172,6 +172,9 @@ def store_sync(c, m):
     if pages:
         counts.append(f'pages={pages}')
         c.execute('DELETE FROM pages WHERE t<?', (now() - PAGE_DAYS * DAY,))
+        # Ari's words go to whichever channel Ari shares into; this session owns the page and its changes, so it hears too.
+        tell('Ari tapped "Ask Keel about this page" in Seafox. Ari\'s request may arrive in any channel; '
+             '`crownest-tabs page` shows the page. If another session gets it and Ari wants the page changed, that change is yours.')
     acks = dicts(d.get('acks'))
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
