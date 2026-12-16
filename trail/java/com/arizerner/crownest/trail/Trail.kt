@@ -63,7 +63,10 @@ class Trail private constructor(private val context: Context) {
     private var sentTabs = ""
     private var pagesOut = JSONArray()   // pages Ari asked Keel about, not yet sent (memory only)
     @Volatile private var foreground = false
-    @Volatile private var fastUntil = 0L   // check for Keel's changes often until then, while Seafox is open
+    @Volatile private var fastUntil = 0L   // check for Keel's answers and changes often until then, while Seafox is open
+    @Volatile var panelOpen = false   // the Keel panel is on screen: check for answers every few seconds
+        set(v) { field = v; if (v) { fastUntil = maxOf(fastUntil, System.currentTimeMillis() + FAST_FOR); soon(0) } }
+    private val saidFile by lazy { File(context.filesDir, "keel-panel-out.json") }   // Ari's panel messages not yet sent
 
     init {
         scope.launch(Dispatchers.Main) {
@@ -120,29 +123,47 @@ class Trail private constructor(private val context: Context) {
     }
 
     /**
-     * Ari asked Keel about this tab ("Ask Keel about this page"): Keel gets the page as it is now, may change it for a day
-     * ([PageCommand]), and Seafox checks for those changes often for a while. Never for private or off-history tabs.
+     * Ari asked Keel about this tab ("Ask Keel about this page", or writing in the Keel panel): Keel gets the page as it is
+     * now, may change it for a day ([PageCommand]), and Seafox checks for Keel's answers often for a while. Never for private or
+     * off-history tabs.
      */
-    fun asked(tab: String) {
+    fun asked(tab: String) { scope.launch { if (askNow(tab, force = true)) soon(0) } }
+
+    /** Ari wrote [text] in the Keel panel about tab [tab]: it goes to the box with the page's address and title. */
+    fun say(tab: String, text: String) {
         scope.launch {
+            if (!askNow(tab, force = false)) return@launch
             val t = context.components.core.store.state.findTab(tab) ?: return@launch
-            val url = TrailRules.share(t.content.url, t.content.private || QuietTabs.isQuiet(tab)) ?: return@launch
-            if (!paired || !on) return@launch
-            val now = System.currentTimeMillis()
-            val asks = JSONObject(prefs.getString("asks", "{}")!!)
-            asks.keys().asSequence().toList().forEach { if (now - asks.getLong(it) > PageCommand.MAX_AGE) asks.remove(it) }
-            prefs.edit().putString("asks", asks.put(tab, now).toString()).commit()
-            fastUntil = now + FAST_FOR
-            val page = JSONObject().put("tab", tab).put("t", now).put("url", url).put("title", t.content.title.take(MAX_TITLE))
-            t.engineState.engineSession?.let { s ->
-                withContext(Dispatchers.Main) { SeafoxExtension.ask(s, JSONObject().put("op", "page"), PAGE_WAIT) }?.let { r ->
-                    val html = r.optString("html")
-                    page.put("html", html.take(MAX_HTML)).put("cut", r.optBoolean("cut") || html.length > MAX_HTML)
-                }
-            }
-            pagesOut = JSONArray().put(page)   // only the newest ask: one page per sync keeps the body under the hub's 1 MB
+            val out = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
+            out.put(JSONObject().put("t", System.currentTimeMillis()).put("tab", tab).put("url", t.content.url)
+                .put("title", t.content.title.take(MAX_TITLE)).put("text", text.take(MAX_SAY)))
+            runCatching { saidFile.writeText(out.toString()) }
             soon(0)
         }
+    }
+
+    /** Record the ask; send the page unless this tab's page went in the last few minutes. False if Keel mustn't see the tab. */
+    private suspend fun askNow(tab: String, force: Boolean): Boolean {
+        val t = context.components.core.store.state.findTab(tab) ?: return false
+        val url = TrailRules.share(t.content.url, t.content.private || QuietTabs.isQuiet(tab)) ?: return false
+        if (!paired || !on) return false
+        val now = System.currentTimeMillis()
+        val asks = JSONObject(prefs.getString("asks", "{}")!!)
+        asks.keys().asSequence().toList().forEach { if (now - asks.getLong(it) > PageCommand.MAX_AGE) asks.remove(it) }
+        prefs.edit().putString("asks", asks.put(tab, now).toString()).commit()
+        fastUntil = now + FAST_FOR
+        val sent = JSONObject(prefs.getString("pages_sent", "{}")!!).optJSONObject(tab)
+        if (!force && sent != null && sent.optString("url") == url && now - sent.optLong("t") < PAGE_AGAIN) return true
+        val page = JSONObject().put("tab", tab).put("t", now).put("url", url).put("title", t.content.title.take(MAX_TITLE))
+        t.engineState.engineSession?.let { s ->
+            withContext(Dispatchers.Main) { SeafoxExtension.ask(s, JSONObject().put("op", "page"), PAGE_WAIT) }?.let { r ->
+                val html = r.optString("html")
+                page.put("html", html.take(MAX_HTML)).put("cut", r.optBoolean("cut") || html.length > MAX_HTML)
+            }
+        }
+        pagesOut = JSONArray().put(page)   // only the newest ask: one page per sync keeps the body under the hub's 1 MB
+        prefs.edit().putString("pages_sent", JSONObject().put(tab, JSONObject().put("url", url).put("t", now)).toString()).commit()
+        return true
     }
 
     /** Whether Firefox should keep usage records at all: only while "Share tabs with Keel" is on. Read once at start. */
@@ -220,7 +241,7 @@ class Trail private constructor(private val context: Context) {
             repeat(RESTORE_TRIES) { if (!context.components.core.store.state.restoreComplete) delay(1000) }
             if (!context.components.core.store.state.restoreComplete) return@withLock
             for (i in 1..MAX_ROUNDS) if (!round()) break
-            if (foreground && System.currentTimeMillis() < fastUntil) soon(FAST)
+            if (foreground && System.currentTimeMillis() < fastUntil) soon(if (panelOpen) PANEL_FAST else FAST)
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -244,11 +265,18 @@ class Trail private constructor(private val context: Context) {
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
+        val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
+        if (said.length() > 0) body.put("said", said)
         val pending = if (pages.length() > 0) emptyList() else runCatching { usageFile.readLines() }.getOrDefault(emptyList())
         var used = 0
         val usage = pending.takeWhile { used += it.length; used < MAX_USAGE_CHARS }
         if (usage.isNotEmpty()) body.put("usage", JSONArray().apply { usage.forEach { l -> runCatching { put(JSONObject(l)) } } })
         val reply = post(body.toString().toByteArray())
+        if (reply != null && said.length() > 0) runCatching {
+            // Messages written while this was in flight stay for the next one.
+            val now = JSONArray(saidFile.readText())
+            saidFile.writeText(JSONArray().apply { for (i in said.length() until now.length()) put(now.get(i)) }.toString())
+        }
         if (reply == null) {
             if (pagesOut.length() == 0) pagesOut = pages   // try again next time, unless Ari has since asked about another
             return false
@@ -330,6 +358,11 @@ class Trail private constructor(private val context: Context) {
                     urls.forEach { context.components.useCases.tabsUseCases.addTab(url = it, selectTab = false, startLoading = false) }
                 }
                 "${urls.size} tabs"
+            }
+            "reply" -> {
+                val p = PageCommand.open(id, c, System.currentTimeMillis(), "reply")
+                PanelChat.heard(context, p.getString("text").take(MAX_SAY))
+                "shown"
             }
             "page" -> {
                 val now = System.currentTimeMillis()
@@ -448,6 +481,9 @@ class Trail private constructor(private val context: Context) {
         private const val TIMEOUT = 15_000
         private const val LAZY = 60_000L
         private const val FAST = 10_000L
+        private const val PANEL_FAST = 3_000L
+        private const val PAGE_AGAIN = 10 * 60_000L
+        private const val MAX_SAY = 4000
         private const val FAST_FOR = 15 * 60_000L
         private const val PAGE_WAIT = 5_000L
         private const val CHANGE_WAIT = 10_000L

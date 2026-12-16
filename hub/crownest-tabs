@@ -9,6 +9,8 @@
   crownest-tabs closed                    lists of tabs Keel closed;  reopen LIST queues them to open again
   crownest-tabs page [TAB]                the newest page Ari asked Keel about (Seafox menu), HTML saved root-only
   crownest-tabs change TAB [--css F] [--js F] [--note T] [--sticky]   change that page, on Ari's request (signed; 1 day)
+  crownest-tabs reply TEXT                answer Ari in Seafox's Keel panel (signed)
+  crownest-tabs chat [--n 30]             the Keel panel's conversation
   crownest-tabs unpair DEVICE
   crownest-tabs ingest                    store what the web side received (run by crownest-tabs-ingest.path)"""
 import argparse, base64, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time
@@ -46,6 +48,7 @@ def db():
     CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY, device TEXT, body TEXT, made INT, done INT, ok INT, note TEXT);
     CREATE TABLE IF NOT EXISTS closed(list TEXT, made INT, url TEXT, title TEXT);
     CREATE TABLE IF NOT EXISTS usage(device TEXT, t INT, path TEXT, ping TEXT);
+    CREATE TABLE IF NOT EXISTS chat(device TEXT, t INT, who TEXT, tab TEXT, url TEXT, title TEXT, text TEXT);
     CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
@@ -68,9 +71,14 @@ def publish(c):
         os.rename(tmp, f'{PUB}/{name}')
 
 
-def tell(msg):
-    if not os.environ.get('CROWNEST_QUIET'):
-        subprocess.run(['/root/bin/ccsend', '--from', 'crownest-tabs', 'browser', msg], capture_output=True, timeout=240)
+def tell(msg, wait=True):
+    if os.environ.get('CROWNEST_QUIET'):
+        return
+    cmd = ['/root/bin/ccsend', '--from', 'crownest-tabs', 'browser', msg]
+    if wait:
+        subprocess.run(cmd, capture_output=True, timeout=240)
+    else:   # Ari is waiting in the panel: don't hold the ingest lock (and the next sync) while the session is reached
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 # The phone's data is untrusted: every field is cut to size and type before it's stored.
@@ -121,6 +129,7 @@ def opened(c, m):
 # Android's answer to "is this version compiled ahead of time?" (androidx ProfileVerifier), as the phone reports it.
 MAX_USAGE = 500
 MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
+MAX_SAID, MAX_REPLY = 20, 4000
 CHANGE_KEY = os.environ.get('CROWNEST_CHANGE_KEY', '/root/.config/crownest/command-key.pem')   # signs page changes; the phone holds the public half (trail/PageCommand.kt)
 MAX_CODE = 200_000
 USAGE_DAYS = 180   # raw records kept this long, then daily totals
@@ -173,8 +182,20 @@ def store_sync(c, m):
         counts.append(f'pages={pages}')
         c.execute('DELETE FROM pages WHERE t<?', (now() - PAGE_DAYS * DAY,))
         # Ari's words go to whichever channel Ari shares into; this session owns the page and its changes, so it hears too.
-        tell('Ari tapped "Ask Keel about this page" in Seafox. Ari\'s request may arrive in any channel; '
-             '`crownest-tabs page` shows the page. If another session gets it and Ari wants the page changed, that change is yours.')
+    said = [x for x in dicts(d.get('said'))[:MAX_SAID] if web(x.get('url')) and TAB_ID.fullmatch(text(x.get('tab'), 80)) and text(x.get('text'), 4000)]
+    for x in said:
+        c.execute('INSERT INTO chat VALUES(?,?,?,?,?,?,?)', (dev, num(x.get('t')), 'ari', x['tab'], x['url'], text(x.get('title'), 500), text(x['text'], 4000)))
+    if said:
+        counts.append(f'said={len(said)}')
+        x = said[-1]
+        words = '\n'.join(f'"{text(y["text"], 4000)}"' for y in said)
+        # Ari's own words from the Keel panel (the paired phone signed them): Ari's request, for this session to answer there.
+        tell(f'Ari wrote in Seafox\'s Keel panel, on tab {x["tab"]} ({text(x.get("title"), 200)} | {x["url"]}):\n{words}\n'
+             f'Answer with `crownest-tabs reply "..."` (it shows in the panel within seconds). `crownest-tabs page {x["tab"]}` has the page; '
+             f'`crownest-tabs change {x["tab"]} --css/--js` changes it; `crownest-tabs chat` shows the conversation.', wait=False)
+    elif pages:
+        tell('Ari tapped "Ask Keel about this page" in Seafox and the Keel panel is open; Ari\'s message will follow. '
+             '`crownest-tabs page` shows the page.', wait=False)
     acks = dicts(d.get('acks'))
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
@@ -394,23 +415,55 @@ def change(a):
         sys.exit('give --css and/or --js, under 200k characters together')
     c = db()
     dev = device(c)['id']
-    row = c.execute('SELECT t, url FROM pages WHERE device=? AND tab=? ORDER BY t DESC LIMIT 1', (dev, a.tab)).fetchone()
+    # Asked = the menu item or a panel message about that tab; the newest says which site it's on.
+    row = c.execute('''SELECT t, url FROM (SELECT t, url FROM pages WHERE device=? AND tab=?
+                       UNION ALL SELECT t, url FROM chat WHERE device=? AND tab=? AND who='ari') ORDER BY t DESC LIMIT 1''',
+                    (dev, a.tab, dev, a.tab)).fetchone()
     asked = row and row['t']
     if not asked or now() - asked > DAY:
         sys.exit('Ari has not asked Keel about that tab in the last day')
-    cid = secrets.token_hex(8)
     origin = '/'.join(row['url'].split('/', 3)[:3]).lower()   # the page Ari asked about: the phone refuses if the tab has left that site
-    payload = json.dumps({'id': cid, 'tab': a.tab, 'origin': origin, 'made': now(), 'css': css, 'js': js, 'note': a.note[:120], 'sticky': a.sticky})
-    with open(CHANGE_KEY, 'rb') as f:
-        sig = serialization.load_pem_private_key(f.read(), None).sign(payload.encode(), ec.ECDSA(hashes.SHA256()))
-    body = {'do': 'page', 'payload': payload, 'sig': base64.b64encode(sig).decode()}
     if a.dry:
         return print(f'would send {len(css)} chars of CSS, {len(js)} of script to tab {a.tab}')
     with c:
-        c.execute('INSERT INTO commands(id,device,body,made) VALUES(?,?,?,?)', (cid, dev, json.dumps(body), now()))
+        cid = signed(c, dev, 'page', {'tab': a.tab, 'origin': origin, 'css': css, 'js': js, 'note': a.note[:120], 'sticky': a.sticky})
     publish(c)
     log(f'queued page change css={len(css)} js={len(js)} sticky={int(a.sticky)}')
     print(f'queued {cid}: Seafox applies it within seconds while open (crownest-tabs status shows the result)')
+
+
+def signed(c, dev, kind, fields):
+    """Queue a command only the box can make: its payload signed with the box's key, which the phone pins."""
+    cid = secrets.token_hex(8)
+    payload = json.dumps({'id': cid, 'do': kind, 'made': now(), **fields})
+    with open(CHANGE_KEY, 'rb') as f:
+        sig = serialization.load_pem_private_key(f.read(), None).sign(payload.encode(), ec.ECDSA(hashes.SHA256()))
+    body = {'do': kind, 'payload': payload, 'sig': base64.b64encode(sig).decode()}
+    c.execute('INSERT INTO commands(id,device,body,made) VALUES(?,?,?,?)', (cid, dev, json.dumps(body), now()))
+    return cid
+
+
+def reply(a):
+    """Answer Ari in Seafox's Keel panel."""
+    words = ' '.join(a.text).strip()
+    if not 0 < len(words) <= MAX_REPLY:
+        sys.exit('give the reply text (up to 4000 characters)')
+    c = db()
+    dev = device(c)['id']
+    with c:
+        cid = signed(c, dev, 'reply', {'text': words})
+        c.execute('INSERT INTO chat VALUES(?,?,?,?,?,?,?)', (dev, now(), 'keel', '', '', '', words))
+    publish(c)
+    log(f'panel reply chars={len(words)}')
+    print(f'queued {cid}: shows in the panel at the next sync (seconds while it is open)')
+
+
+def chat(a):
+    """The Keel panel's conversation, newest last."""
+    rows = db().execute('SELECT * FROM chat ORDER BY t DESC, rowid DESC LIMIT ?', (a.n,)).fetchall()
+    for r in reversed(rows):
+        where = f"  [{r['title'][:60]} | {r['url'][:120]}]" if r['who'] == 'ari' else ''
+        print(time.strftime('%m-%d %H:%MZ', time.gmtime(r['t'] / 1000)), 'Ari ' if r['who'] == 'ari' else 'Keel', r['text'], where)
 
 
 def unpair(a):
@@ -443,6 +496,8 @@ if __name__ == '__main__':
     S.add_parser('reopen').add_argument('list')
     S.add_parser('unpair').add_argument('device')
     S.add_parser('page').add_argument('tab', nargs='?')
+    S.add_parser('reply').add_argument('text', nargs='+')
+    S.add_parser('chat').add_argument('--n', type=int, default=30)
     x = S.add_parser('change')
     x.add_argument('tab')
     x.add_argument('--css')

@@ -260,6 +260,11 @@ rep $F/src/main/java/org/mozilla/fenix/search/BrowserToolbarSearchMiddleware.kt 
         val url = com.arizerner.crownest.trail.Shortcuts.expand(uiContext, typed)
 '
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
+            android:name="com.arizerner.crownest.trail.PanelActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
+        <activity
             android:name="com.arizerner.crownest.trail.MenuLayoutActivity"
             android:exported="false"
             android:theme="@style/Theme.AppCompat.DayNight.Dialog" />

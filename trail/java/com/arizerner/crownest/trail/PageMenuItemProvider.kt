@@ -1,6 +1,5 @@
 package com.arizerner.crownest.trail
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -27,8 +26,8 @@ import org.mozilla.fenix.components.menu.MenuTarget
 
 /**
  * Two page items in Seafox's menu (Ari, #browser 7548-7551):
- * - "Ask Keel about this page": opens the Keel app with the page's title and address ready to send, and lets Keel see the page
- *   and change it on Ari's request ([Trail.asked]). Normal tabs only, never private or off-history ones.
+ * - "Ask Keel about this page": opens the Keel panel over the page ([PanelActivity]), and lets Keel see the page and change it
+ *   on Ari's request ([Trail.asked]). Normal tabs only, never private or off-history ones.
  * - "Text view": a PDF reflowed into plain, phone-sized text (extension/textview.html), on the phone.
  */
 class PageMenuItemProvider(
@@ -71,14 +70,9 @@ class PageMenuItemProvider(
             }
             Kind.ASK -> {
                 Trail.get(context).asked(tab.id)
-                val text = listOf(tab.content.title, tab.content.url).filter { it.isNotBlank() }.distinct().joinToString("\n")
-                val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                try {
-                    context.startActivity(Intent(share).setPackage(KEEL_APP))
-                } catch (e: ActivityNotFoundException) {
-                    context.startActivity(Intent.createChooser(share, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                context.startActivity(
+                    Intent(context, PanelActivity::class.java).putExtra(PanelActivity.EXTRA_TAB, tab.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
             }
         }
     }
@@ -94,8 +88,6 @@ class PageMenuItemProvider(
     }
 
     companion object {
-        private const val KEEL_APP = "com.arizerner.keel"
-
         fun isPdf(url: String) = Uri.parse(url).path.orEmpty().endsWith(".pdf", ignoreCase = true)
     }
 }

@@ -194,7 +194,23 @@ try:
     p = json.loads(cmd['payload'])
     assert p['id'] == cmd['id'] and p['tab'] == 't1' and p['css'] == 'body{font-size:20px}' and p['note'] == 'Bigger text' and p['origin'] == 'https://a.example'
     key.public_key().verify(base64.b64decode(cmd['sig']), cmd['payload'].encode(), ec.ECDSA(hashes.SHA256()))   # raises if not
+    assert p['do'] == 'page'
     A.sync({'acks': [{'id': cmd['id'], 'ok': True, 'note': 'changed'}]})
+    # The Keel panel: Ari's words are stored; Keel's reply goes out signed; a panel message about a tab counts as asking.
+    A.sync({'said': [{'t': clock[0], 'tab': 't9', 'url': 'https://b.example/p', 'title': 'Beta', 'text': 'make it bigger'},
+                     {'t': clock[0], 'tab': 't9', 'url': 'file:///x', 'text': 'no'}, {'tab': 't9', 'url': 'https://b.example/p', 'text': ''}]})
+    cli('ingest')
+    assert 'make it bigger' in cli('chat') and 'no\n' not in cli('chat')
+    assert 'queued' in cli('change', 't9', '--css', str(R / 'c.css'))
+    assert 'queued' in cli('reply', 'Done:', 'bigger', 'text')
+    cmds = A.sync({})[1]['commands']
+    rp = [x for x in cmds if x['do'] == 'reply'][0]
+    key.public_key().verify(base64.b64decode(rp['sig']), rp['payload'].encode(), ec.ECDSA(hashes.SHA256()))
+    assert json.loads(rp['payload'])['text'] == 'Done: bigger text' and json.loads(rp['payload'])['do'] == 'reply'
+    assert [json.loads(x['payload'])['origin'] for x in cmds if x['do'] == 'page'] == ['https://b.example']
+    assert 'Keel Done: bigger text' in cli('chat')
+    A.sync({'acks': [{'id': x['id'], 'ok': True} for x in cmds]})
+    cli('ingest')
     cli('ingest')
     assert not [x for x in A.sync({})[1]['commands'] if x['do'] == 'page']
 
@@ -202,7 +218,7 @@ try:
     assert A.sync({})[0] == 401
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()
-    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', first, late))
+    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', first, late))
     print('hub tests passed')
 finally:
     srv.terminate()
