@@ -20,12 +20,9 @@ class MenuLayoutActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MenuLayout.init(this)
+        org.mozilla.fenix.components.menu.configuration.BrowserMenuConfiguration.allSections()   // records today's tools
         entries = MenuLayout.entries(this).toMutableList()
-        if (entries.isEmpty()) {   // the menu hasn't been built since Seafox started
-            AlertDialog.Builder(this).setMessage(R.string.keel_menu_open_first).setPositiveButton(android.R.string.ok) { _, _ -> finish() }
-                .setOnCancelListener { finish() }.show()
-            return
-        }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(8), 0) }
         render()
         AlertDialog.Builder(this)

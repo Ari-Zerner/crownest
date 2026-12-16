@@ -22,7 +22,6 @@
     <string name="keel_menu_in_more">More</string>
     <string name="keel_menu_hidden">Hidden</string>
     <string name="keel_menu_reset">Reset</string>
-    <string name="keel_menu_open_first">Open the menu once, then come back here.</string>
     <string name="pref_key_keel_shortcuts" translatable="false">pref_key_keel_shortcuts</string>
     <string name="keel_shortcuts_title" translatable="false">Address shortcuts</string>
     <string name="keel_shortcuts_summary" translatable="false">Short words that open whole addresses, like az for arizerner.com</string>
