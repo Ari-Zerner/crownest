@@ -5,7 +5,7 @@
 const MAX_HTML = 600000;
 let port = null;
 
-function bar(text, sticky) {
+function bar(text, sticky, fade) {
   const old = document.getElementById("seafox-keel-bar");
   if (old) old.remove();
   const host = document.createElement("div");
@@ -25,6 +25,7 @@ function bar(text, sticky) {
   };
   root.querySelector(".x").onclick = () => host.remove();
   document.documentElement.appendChild(host);
+  if (fade) setTimeout(() => host.remove(), fade);   // kept changes: a brief note on each visit, not a bar to dismiss every time
 }
 
 function connect() {
@@ -71,6 +72,6 @@ if (window.top === window) {
   connect();
   keelButton();
   browser.runtime.sendMessage({ op: "loaded" }).then(r => {
-    if (r && r.kept) bar("Keel's changes for this site", true);
+    if (r && r.kept) bar("Keel's changes for this site", true, 4000);
   }, () => {});
 }
