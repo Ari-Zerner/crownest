@@ -17,9 +17,9 @@
     <string name="keel_textview_menu">Text view</string>
     <string name="pref_key_keel_menu" translatable="false">pref_key_keel_menu</string>
     <string name="keel_menu_title">Menu items</string>
-    <string name="keel_menu_summary">Choose which tools are in the menu, under More, or hidden, and their order</string>
-    <string name="keel_menu_in_menu">Menu</string>
-    <string name="keel_menu_in_more">More</string>
+    <string name="keel_menu_summary">Drag the menu\'s tools into the order you want, under More, or into Hidden</string>
+    <string name="keel_menu_in_menu">In the menu</string>
+    <string name="keel_menu_in_more">Under More</string>
     <string name="keel_menu_hidden">Hidden</string>
     <string name="keel_menu_reset">Reset</string>
     <string name="pref_key_keel_shortcuts" translatable="false">pref_key_keel_shortcuts</string>

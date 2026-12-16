@@ -1,65 +1,130 @@
 package com.arizerner.crownest.trail
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
-import android.widget.Button
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.arizerner.crownest.trail.MenuOrder.Entry
 import com.arizerner.crownest.trail.MenuOrder.Place
 import org.mozilla.fenix.R
 
-/** Settings → Menu items: each of the menu's tools in the menu, under More or hidden, moved up and down. */
+/**
+ * Settings → Menu items: the menu's tools under three headings (In the menu, Under More, Hidden); drag an item by its handle
+ * to move it, within a heading or to another (Ari, #browser: "visual drag between positions/sections rather than toggles and
+ * arrows please").
+ */
 class MenuLayoutActivity : AppCompatActivity() {
-    private lateinit var list: LinearLayout
-    private var entries = mutableListOf<Entry>()
+    /** A heading (place set, id null) or an item. */
+    private class Row(val id: String?, val place: Place?)
+
+    private val rows = mutableListOf<Row>()
+    private lateinit var touch: ItemTouchHelper
+
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MenuLayout.init(this)
         org.mozilla.fenix.components.menu.configuration.BrowserMenuConfiguration.allSections()   // records today's tools
-        entries = MenuLayout.entries(this).toMutableList()
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(8), 0) }
-        render()
+        val entries = MenuLayout.entries(this)
+        for (p in Place.values()) {
+            rows.add(Row(null, p))
+            entries.filter { it.place == p }.forEach { rows.add(Row(it.id, null)) }
+        }
+        val list = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@MenuLayoutActivity)
+            adapter = Adapter()
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        touch = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+            override fun getMovementFlags(rv: RecyclerView, vh: RecyclerView.ViewHolder) =
+                if (rows[vh.bindingAdapterPosition].id == null) 0 else super.getMovementFlags(rv, vh)
+
+            override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
+                val a = from.bindingAdapterPosition; val b = to.bindingAdapterPosition
+                if (b == 0) return false   // "In the menu" always heads the list
+                rows.add(b, rows.removeAt(a))
+                rv.adapter?.notifyItemMoved(a, b)
+                return true
+            }
+
+            override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) = Unit
+            override fun isLongPressDragEnabled() = true
+        })
+        touch.attachToRecyclerView(list)
         AlertDialog.Builder(this)
             .setTitle(R.string.keel_menu_title)
-            .setView(ScrollView(this).apply { addView(list) })
-            .setPositiveButton(R.string.keel_shortcuts_save) { _, _ -> MenuLayout.save(this, entries); finish() }
+            .setView(list)
+            .setPositiveButton(R.string.keel_shortcuts_save) { _, _ -> MenuLayout.save(this, current()); finish() }
             .setNeutralButton(R.string.keel_menu_reset) { _, _ -> MenuLayout.reset(this); finish() }
             .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
     }
 
-    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    /** Each item takes the place of the heading above it. */
+    private fun current(): List<Entry> {
+        var place = Place.MENU
+        return rows.mapNotNull { r -> if (r.id == null) { place = r.place!!; null } else Entry(r.id, place) }
+    }
 
-    private fun placeName(p: Place) = getString(
+    private fun heading(p: Place) = getString(
         when (p) { Place.MENU -> R.string.keel_menu_in_menu; Place.MORE -> R.string.keel_menu_in_more; Place.HIDDEN -> R.string.keel_menu_hidden }
     )
 
-    private fun small(text: String, onClick: () -> Unit) = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-        this.text = text; minWidth = 0; minimumWidth = 0; setPadding(dp(10), 0, dp(10), 0); setOnClickListener { onClick() }
-    }
+    private inner class Holder(v: View) : RecyclerView.ViewHolder(v)
 
-    private fun render() {
-        list.removeAllViews()
-        entries.forEachIndexed { i, e ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            row.addView(TextView(this).apply {
-                text = MenuLayout.label(e.id)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                alpha = if (e.place == Place.HIDDEN) 0.5f else 1f
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(small(placeName(e.place)) {
-                entries[i] = e.copy(place = Place.values()[(e.place.ordinal + 1) % Place.values().size]); render()
+    private inner class Adapter : RecyclerView.Adapter<Holder>() {
+        override fun getItemCount() = rows.size
+        override fun getItemViewType(position: Int) = if (rows[position].id == null) 0 else 1
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            if (viewType == 0) {
+                return Holder(TextView(parent.context).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    alpha = 0.7f
+                    setPadding(dp(24), dp(14), dp(24), dp(4))
+                    layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                })
+            }
+            val row = LinearLayout(parent.context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(24), dp(10), dp(12), dp(10))
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            row.addView(TextView(parent.context).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(parent.context).apply {
+                text = "≡"; setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f); alpha = 0.6f; setPadding(dp(16), 0, dp(8), 0)
+                contentDescription = "Drag to move"
             })
-            row.addView(small("↑") { if (i > 0) { entries.add(i - 1, entries.removeAt(i)); render() } })
-            row.addView(small("↓") { if (i < entries.lastIndex) { entries.add(i + 1, entries.removeAt(i)); render() } })
-            list.addView(row)
+            val holder = Holder(row)
+            row.getChildAt(1).setOnTouchListener { _, e ->
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) touch.startDrag(holder)
+                false
+            }
+            return holder
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val r = rows[position]
+            if (r.id == null) {
+                (holder.itemView as TextView).text = heading(r.place!!).uppercase()
+            } else {
+                ((holder.itemView as LinearLayout).getChildAt(0) as TextView).text = MenuLayout.label(r.id)
+            }
         }
     }
 }
