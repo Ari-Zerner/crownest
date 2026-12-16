@@ -192,7 +192,7 @@ try:
     assert 'queued' in cli('change', 't1', '--css', str(R / 'c.css'), '--note', 'Bigger text')
     cmd = [x for x in A.sync({})[1]['commands'] if x['do'] == 'page'][0]
     p = json.loads(cmd['payload'])
-    assert p['id'] == cmd['id'] and p['tab'] == 't1' and p['css'] == 'body{font-size:20px}' and p['note'] == 'Bigger text'
+    assert p['id'] == cmd['id'] and p['tab'] == 't1' and p['css'] == 'body{font-size:20px}' and p['note'] == 'Bigger text' and p['origin'] == 'https://a.example'
     key.public_key().verify(base64.b64decode(cmd['sig']), cmd['payload'].encode(), ec.ECDSA(hashes.SHA256()))   # raises if not
     A.sync({'acks': [{'id': cmd['id'], 'ok': True, 'note': 'changed'}]})
     cli('ingest')

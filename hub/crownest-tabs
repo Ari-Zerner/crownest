@@ -394,11 +394,13 @@ def change(a):
         sys.exit('give --css and/or --js, under 200k characters together')
     c = db()
     dev = device(c)['id']
-    asked = c.execute('SELECT max(t) t FROM pages WHERE device=? AND tab=?', (dev, a.tab)).fetchone()['t']
+    row = c.execute('SELECT t, url FROM pages WHERE device=? AND tab=? ORDER BY t DESC LIMIT 1', (dev, a.tab)).fetchone()
+    asked = row and row['t']
     if not asked or now() - asked > DAY:
         sys.exit('Ari has not asked Keel about that tab in the last day')
     cid = secrets.token_hex(8)
-    payload = json.dumps({'id': cid, 'tab': a.tab, 'made': now(), 'css': css, 'js': js, 'note': a.note[:120], 'sticky': a.sticky})
+    origin = '/'.join(row['url'].split('/', 3)[:3]).lower()   # the page Ari asked about: the phone refuses if the tab has left that site
+    payload = json.dumps({'id': cid, 'tab': a.tab, 'origin': origin, 'made': now(), 'css': css, 'js': js, 'note': a.note[:120], 'sticky': a.sticky})
     with open(CHANGE_KEY, 'rb') as f:
         sig = serialization.load_pem_private_key(f.read(), None).sign(payload.encode(), ec.ECDSA(hashes.SHA256()))
     body = {'do': 'page', 'payload': payload, 'sig': base64.b64encode(sig).decode()}

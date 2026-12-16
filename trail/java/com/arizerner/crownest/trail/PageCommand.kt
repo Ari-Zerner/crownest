@@ -9,7 +9,8 @@ import org.json.JSONObject
 /**
  * A change to a page, from Keel. Unlike tab changes it runs code in a page where Ari may be signed in, so it must be signed by
  * the box's own key (root only, /root/.config/crownest/command-key.pem) rather than trusted because it came through the hub,
- * whose web side is only a mailbox. It must also name a tab Ari asked Keel about, within a day of asking.
+ * whose web side is only a mailbox. It must also name a tab Ari asked Keel about, within a day of asking, still on the site
+ * Ari asked about. Each command id runs once (Trail's done list).
  */
 object PageCommand {
     private const val BOX_KEY =
@@ -17,7 +18,10 @@ object PageCommand {
     const val MAX_AGE = 24 * 3600 * 1000L
     private const val MAX_CODE = 200_000
 
-    class Change(val tab: String, val css: String, val js: String, val note: String, val sticky: Boolean)
+    class Change(val tab: String, val origin: String, val css: String, val js: String, val note: String, val sticky: Boolean)
+
+    /** "https://host[:port]" of an address, as the box writes it (scheme and host lowercased). */
+    fun origin(url: String): String = url.split('/').take(3).joinToString("/").lowercase()
 
     /** The change in command [c] (id [id]) if its signature, freshness and size check out; otherwise why not. */
     fun verify(id: String, c: JSONObject, now: Long): Result<Change> = runCatching {
@@ -31,6 +35,6 @@ object PageCommand {
         check(now - p.getLong("made") in -300_000L..MAX_AGE) { "too old" }
         val css = p.optString("css"); val js = p.optString("js")
         check(css.length + js.length in 1..MAX_CODE) { "size" }
-        Change(p.getString("tab"), css, js, p.optString("note").take(120), p.optBoolean("sticky"))
+        Change(p.getString("tab"), p.getString("origin"), css, js, p.optString("note").take(120), p.optBoolean("sticky"))
     }
 }

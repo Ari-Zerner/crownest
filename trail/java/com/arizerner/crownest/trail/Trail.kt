@@ -140,7 +140,7 @@ class Trail private constructor(private val context: Context) {
                     page.put("html", html.take(MAX_HTML)).put("cut", r.optBoolean("cut") || html.length > MAX_HTML)
                 }
             }
-            pagesOut.put(page)
+            pagesOut = JSONArray().put(page)   // only the newest ask: one page per sync keeps the body under the hub's 1 MB
             soon(0)
         }
     }
@@ -250,7 +250,7 @@ class Trail private constructor(private val context: Context) {
         if (usage.isNotEmpty()) body.put("usage", JSONArray().apply { usage.forEach { l -> runCatching { put(JSONObject(l)) } } })
         val reply = post(body.toString().toByteArray())
         if (reply == null) {
-            for (i in 0 until pages.length()) pagesOut.put(pages.get(i))   // try again next time
+            if (pagesOut.length() == 0) pagesOut = pages   // try again next time, unless Ari has since asked about another
             return false
         }
         if (usage.isNotEmpty()) runCatching {
@@ -338,6 +338,7 @@ class Trail private constructor(private val context: Context) {
                 check(now - asked < PageCommand.MAX_AGE) { "not asked" }
                 val t = store.state.findTab(ch.tab) ?: error("tab closed")
                 check(!t.content.private && !QuietTabs.isQuiet(ch.tab)) { "private" }
+                check(PageCommand.origin(t.content.url) == ch.origin) { "navigated away" }
                 val s = t.engineState.engineSession ?: error("tab not loaded")
                 val change = JSONObject().put("id", id).put("css", ch.css).put("js", ch.js).put("note", ch.note).put("sticky", ch.sticky)
                 val r = withContext(Dispatchers.Main) { SeafoxExtension.ask(s, JSONObject().put("op", "change").put("change", change), CHANGE_WAIT) }
