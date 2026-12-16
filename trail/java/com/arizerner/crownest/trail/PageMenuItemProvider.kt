@@ -41,13 +41,14 @@ class PageMenuItemProvider(
 ) : MenuItemProvider {
     enum class Kind { ASK, TEXT }
 
-    private object Open : MenuEvent
+    // One event per item: a shared one made both providers claim each tap (Text view opened the Keel app).
+    private data class Open(val kind: Kind) : MenuEvent
 
     private val item =
         StandardMenuItem(
             title = MenuItemTitle(Text.Resource(if (kind == Kind.ASK) R.string.keel_ask_menu else R.string.keel_textview_menu)),
             icon = MenuItemIconRes(if (kind == Kind.ASK) iconsR.drawable.mozac_ic_sparkle_24 else iconsR.drawable.mozac_ic_reader_view_24),
-            onClickEvent = Open,
+            onClickEvent = Open(kind),
         )
 
     override val itemsFlow: StateFlow<List<MenuItem>> =
@@ -58,7 +59,7 @@ class PageMenuItemProvider(
                     .stateIn(scope, SharingStarted.Eagerly, listOfNotNull(browserStore.state.item()))
         }
 
-    override fun handles(event: MenuEvent) = target != MenuTarget.Preview && event == Open
+    override fun handles(event: MenuEvent) = target != MenuTarget.Preview && event == Open(kind)
 
     override fun onEvent(event: MenuEvent, menu: MenuHost) {
         val tab = target.browserSessionFrom(browserStore.state) ?: return

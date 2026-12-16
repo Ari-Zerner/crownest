@@ -80,7 +80,28 @@ cp -r "$K/extension" $F/src/main/assets/extensions/seafox
 rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                WebCompatFeature.install(it)
 ' '                WebCompatFeature.install(it)
                 com.arizerner.crownest.trail.SeafoxExtension.install(it)
+                com.arizerner.crownest.trail.MenuLayout.init(context)
 '
+# Menu items (Ari, #browser 7565: reorder/hide): the tools section follows Ari's order (trail/MenuLayout.kt). Firefox's own
+# section customizing (long-press the menu) is switched on too.
+MC=$F/src/main/java/org/mozilla/fenix/components/menu
+rep $MC/configuration/BrowserMenuConfiguration.kt '                    id = TOOLS_GROUP_ID,
+                    presentationMode = Row,
+                    items =
+                        listOf(' '                    id = TOOLS_GROUP_ID,
+                    presentationMode = Row,
+                    items =
+                        com.arizerner.crownest.trail.MenuLayout.tools(listOf('
+rep $MC/configuration/BrowserMenuConfiguration.kt '                                    Print,
+                                )
+                            ),
+                        ),' '                                    Print,
+                                )
+                            ),
+                        )),'
+rep $F/src/main/java/org/mozilla/fenix/utils/Settings.kt 'getPreferenceKey(R.string.pref_key_enable_menu_customization_screen),
+            default = { false },' 'getPreferenceKey(R.string.pref_key_enable_menu_customization_screen),
+            default = { true },'
 rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                PictureInPictureMiddleware(),
             )' '                PictureInPictureMiddleware(),
                 com.arizerner.crownest.trail.TrailMiddleware(context),
@@ -239,6 +260,10 @@ rep $F/src/main/java/org/mozilla/fenix/search/BrowserToolbarSearchMiddleware.kt 
         val url = com.arizerner.crownest.trail.Shortcuts.expand(uiContext, typed)
 '
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
+            android:name="com.arizerner.crownest.trail.MenuLayoutActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
+        <activity
             android:name="com.arizerner.crownest.trail.ShortcutsActivity"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -255,6 +280,16 @@ rep $F/src/main/res/xml/preferences.xml '            android:title="@string/keel
             <intent
                 android:targetPackage="com.arizerner.crownest"
                 android:targetClass="com.arizerner.crownest.trail.ShortcutsActivity" />
+        </androidx.preference.Preference>
+
+        <androidx.preference.Preference
+            app:iconSpaceReserved="false"
+            android:key="@string/pref_key_keel_menu"
+            android:summary="@string/keel_menu_summary"
+            android:title="@string/keel_menu_title">
+            <intent
+                android:targetPackage="com.arizerner.crownest"
+                android:targetClass="com.arizerner.crownest.trail.MenuLayoutActivity" />
         </androidx.preference.Preference>
 '
 # DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).

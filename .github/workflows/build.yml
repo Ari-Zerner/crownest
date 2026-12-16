@@ -30,6 +30,8 @@ jobs:
           curl -sfL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           kotlinc -cp json.jar trail/java/com/arizerner/crownest/trail/UsageFilter.kt trail/test/UsageFilterTest.kt -include-runtime -d usage.jar
           java -cp usage.jar:json.jar UsageFilterTestKt
+          kotlinc trail/java/com/arizerner/crownest/trail/MenuOrder.kt trail/test/MenuOrderTest.kt -include-runtime -d menu.jar
+          java -jar menu.jar
   fenix:
     needs: rules
     runs-on: ubuntu-latest
