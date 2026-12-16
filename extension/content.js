@@ -47,8 +47,29 @@ function connect() {
   port.onDisconnect.addListener(() => { port = null; });
 }
 
+// Ari's own apps (Keel's sites): a small Keel button in the corner opens the Keel panel, to ask for a change to the app
+// (Ari, #browser: "Keel apps open in Seafox should get an unobtrusive Keel icon in the corner that pops open the panel").
+// Seafox is only Ari's, so only Ari ever sees it.
+const NOT_APPS = /^(auth|url|s|download|hooks|ccupload|box|feedback|login|agent)\.arizerner\.com$/;
+
+function keelButton() {
+  const host = location.hostname;
+  if (location.protocol !== "https:" || !/(^|\.)arizerner\.com$/.test(host) || NOT_APPS.test(host)) return;
+  const el = document.createElement("div");
+  el.id = "seafox-keel-button";
+  const root = el.attachShadow({ mode: "closed" });
+  root.innerHTML = `<style>
+    button{position:fixed;right:10px;bottom:84px;z-index:2147483646;width:34px;height:34px;border-radius:50%;border:0;padding:0;
+      background:#0f6e66;opacity:.55;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center}
+    button:active{opacity:1} svg{width:18px;height:18px}</style>
+    <button aria-label="Ask Keel to change this app"><svg viewBox="0 0 24 24" fill="#e6fffb"><path d="M11 2 4 15h7zm2 3v10h7zM3 17h18l-2.5 4h-13z"/></svg></button>`;
+  root.querySelector("button").onclick = () => browser.runtime.sendMessage({ op: "panel" });
+  document.documentElement.appendChild(el);
+}
+
 if (window.top === window) {
   connect();
+  keelButton();
   browser.runtime.sendMessage({ op: "loaded" }).then(r => {
     if (r && r.kept) bar("Keel's changes for this site", true);
   }, () => {});

@@ -39,6 +39,10 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
       for (const c of list) { try { await apply(tabId, c); } catch (e) { /* a site changed under it; leave the page as it is */ } }
       return { kept: list.length };
     }
+    case "panel": {   // the Keel button on one of Ari's own apps: Seafox opens the Keel panel over it
+      try { await browser.runtime.sendNativeMessage("seafox_bg", { op: "panel", url: sender.url }); } catch (e) { return { ok: false }; }
+      return { ok: true };
+    }
     case "forget": {   // Undo on a kept change: drop the site's kept changes
       const all = await sticky();
       delete all[host];

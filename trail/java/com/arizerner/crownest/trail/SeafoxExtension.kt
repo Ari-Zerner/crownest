@@ -1,6 +1,10 @@
 package com.arizerner.crownest.trail
 
+import android.content.Context
+import android.content.Intent
 import java.util.concurrent.ConcurrentHashMap
+import mozilla.components.browser.state.selector.selectedTab
+import org.mozilla.fenix.ext.components
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import mozilla.components.concept.engine.EngineSession
@@ -27,8 +31,30 @@ object SeafoxExtension {
     private val waiting = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private var next = 0
 
-    fun install(runtime: WebExtensionRuntime) {
-        runtime.installBuiltInWebExtension(ID, URL, onSuccess = { ext = it }, onError = { logger.error("install failed", it) })
+    fun install(runtime: WebExtensionRuntime, context: Context) {
+        val app = context.applicationContext
+        runtime.installBuiltInWebExtension(
+            ID, URL,
+            onSuccess = {
+                ext = it
+                it.registerBackgroundMessageHandler("seafox_bg", object : MessageHandler {
+                    override fun onMessage(message: Any, source: EngineSession?): Any? {
+                        val m = message as? JSONObject ?: return null
+                        if (m.optString("op") == "panel") openPanel(app, m.optString("url"))
+                        return null
+                    }
+                })
+            },
+            onError = { logger.error("install failed", it) },
+        )
+    }
+
+    /** The Keel button on one of Ari's apps was tapped: open the panel over the selected tab, if it's that page. */
+    private fun openPanel(app: Context, url: String) {
+        val tab = app.components.core.store.state.selectedTab ?: return
+        if (tab.content.private || tab.content.url != url) return
+        Trail.get(app).asked(tab.id)
+        app.startActivity(Intent(app, PanelActivity::class.java).putExtra(PanelActivity.EXTRA_TAB, tab.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Where the extension's own pages are served (moz-extension://…/), once it's installed. */

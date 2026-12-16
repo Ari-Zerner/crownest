@@ -79,7 +79,7 @@ mkdir -p $F/src/main/assets/extensions
 cp -r "$K/extension" $F/src/main/assets/extensions/seafox
 rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                WebCompatFeature.install(it)
 ' '                WebCompatFeature.install(it)
-                com.arizerner.crownest.trail.SeafoxExtension.install(it)
+                com.arizerner.crownest.trail.SeafoxExtension.install(it, context)
                 com.arizerner.crownest.trail.MenuLayout.init(context)
 '
 # Menu items (Ari, #browser 7565: reorder/hide): the tools section follows Ari's order (trail/MenuLayout.kt). Firefox's own

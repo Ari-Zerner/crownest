@@ -31,6 +31,10 @@ class PanelActivity : AppCompatActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var tabId: String
     private var dark = false
+    private val ownApp by lazy {
+        val host = android.net.Uri.parse(components.core.store.state.findTab(tabId)?.content?.url.orEmpty()).host.orEmpty()
+        host == "arizerner.com" || host.endsWith(".arizerner.com")
+    }
     private val refresh: () -> Unit = { render() }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -119,7 +123,10 @@ class PanelActivity : AppCompatActivity() {
         if (!::list.isInitialized) return
         list.removeAllViews()
         val lines = PanelChat.lines(this).takeLast(SHOWN)
-        if (lines.isEmpty()) list.addView(note("Ask about this page, or ask Keel to change it: bigger text, hide the clutter, summarise it, add it to your tasks."))
+        if (lines.isEmpty()) list.addView(note(
+            if (ownApp) "Tell Keel how this app should be different. The session that owns it makes the change."
+            else "Ask about this page, or ask Keel to change it: bigger text, hide the clutter, summarise it, add it to your tasks."
+        ))
         for (l in lines) list.addView(bubble(l))
         if (PanelChat.waiting) list.addView(note("Keel is working…"))
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
