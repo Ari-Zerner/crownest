@@ -74,6 +74,13 @@ done
 mkdir -p $F/src/main/java/com/arizerner/crownest
 cp -r "$K/trail/java/com/arizerner/crownest/trail" $F/src/main/java/com/arizerner/crownest/
 cp "$K/trail/res/values/keel_strings.xml" $F/src/main/res/values/
+# Seafox's built-in extension (extension/): PDF text view, pages shown to Keel and Keel's changes to them.
+mkdir -p $F/src/main/assets/extensions
+cp -r "$K/extension" $F/src/main/assets/extensions/seafox
+rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                WebCompatFeature.install(it)
+' '                WebCompatFeature.install(it)
+                com.arizerner.crownest.trail.SeafoxExtension.install(it)
+'
 rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                PictureInPictureMiddleware(),
             )' '                PictureInPictureMiddleware(),
                 com.arizerner.crownest.trail.TrailMiddleware(context),
@@ -127,14 +134,33 @@ rep $MC/configuration/FenixMenuItem.kt '    data object MoveToNormalTabs : Fenix
 
     /** Seafox: follow this site in the reader app (com.arizerner.crownest.trail.ReaderMenuItemProvider). */
     data object KeelReader : FenixMenuItem
+
+    /** Seafox: ask Keel about this page (com.arizerner.crownest.trail.PageMenuItemProvider). */
+    data object KeelAsk : FenixMenuItem
+
+    /** Seafox: a PDF as plain text (com.arizerner.crownest.trail.PageMenuItemProvider). */
+    data object KeelTextView : FenixMenuItem
 '
 rep $MC/configuration/BrowserMenuConfiguration.kt '                                    MoveToNormalTabs,
 ' '                                    MoveToNormalTabs,
                                     FenixMenuItem.KeelQuietTab,
                                     FenixMenuItem.KeelReader,
+                                    FenixMenuItem.KeelAsk,
+                                    FenixMenuItem.KeelTextView,
 '
 rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs ->
-' '            FenixMenuItem.KeelReader ->
+' '            FenixMenuItem.KeelAsk, FenixMenuItem.KeelTextView ->
+                com.arizerner.crownest.trail.PageMenuItemProvider(
+                    context = context.applicationContext,
+                    browserStore = browserStore,
+                    tabsUseCases = useCases.tabsUseCases,
+                    target = target,
+                    kind = if (item == FenixMenuItem.KeelAsk) com.arizerner.crownest.trail.PageMenuItemProvider.Kind.ASK
+                        else com.arizerner.crownest.trail.PageMenuItemProvider.Kind.TEXT,
+                    scope = menuViewScope,
+                )
+
+            FenixMenuItem.KeelReader ->
                 com.arizerner.crownest.trail.ReaderMenuItemProvider(
                     browserStore = browserStore,
                     tabsUseCases = useCases.tabsUseCases,

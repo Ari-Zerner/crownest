@@ -61,13 +61,16 @@ class Trail private constructor(private val context: Context) {
     private var loaded = false
     private var timer: Job? = null
     private var sentTabs = ""
+    private var pagesOut = JSONArray()   // pages Ari asked Keel about, not yet sent (memory only)
+    @Volatile private var foreground = false
+    @Volatile private var fastUntil = 0L   // check for Keel's changes often until then, while Seafox is open
 
     init {
         scope.launch(Dispatchers.Main) {
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 object : DefaultLifecycleObserver {
-                    override fun onStart(owner: LifecycleOwner) = soon(AFTER_OPEN)   // out of the way of the first page load
-                    override fun onStop(owner: LifecycleOwner) = soon(0)
+                    override fun onStart(owner: LifecycleOwner) { foreground = true; soon(AFTER_OPEN) }   // out of the way of the first page load
+                    override fun onStop(owner: LifecycleOwner) { foreground = false; soon(0) }
                 }
             )
         }
@@ -113,6 +116,32 @@ class Trail private constructor(private val context: Context) {
             v.title = title.take(MAX_TITLE)
             if (v.shared) keep(v)   // sent again if it already went: the box replaces it by time and address
             soon(LAZY)
+        }
+    }
+
+    /**
+     * Ari asked Keel about this tab ("Ask Keel about this page"): Keel gets the page as it is now, may change it for a day
+     * ([PageCommand]), and Seafox checks for those changes often for a while. Never for private or off-history tabs.
+     */
+    fun asked(tab: String) {
+        scope.launch {
+            val t = context.components.core.store.state.findTab(tab) ?: return@launch
+            val url = TrailRules.share(t.content.url, t.content.private || QuietTabs.isQuiet(tab)) ?: return@launch
+            if (!paired || !on) return@launch
+            val now = System.currentTimeMillis()
+            val asks = JSONObject(prefs.getString("asks", "{}")!!)
+            asks.keys().asSequence().toList().forEach { if (now - asks.getLong(it) > PageCommand.MAX_AGE) asks.remove(it) }
+            prefs.edit().putString("asks", asks.put(tab, now).toString()).commit()
+            fastUntil = now + FAST_FOR
+            val page = JSONObject().put("tab", tab).put("t", now).put("url", url).put("title", t.content.title.take(MAX_TITLE))
+            t.engineState.engineSession?.let { s ->
+                withContext(Dispatchers.Main) { SeafoxExtension.ask(s, JSONObject().put("op", "page"), PAGE_WAIT) }?.let { r ->
+                    val html = r.optString("html")
+                    page.put("html", html.take(MAX_HTML)).put("cut", r.optBoolean("cut") || html.length > MAX_HTML)
+                }
+            }
+            pagesOut.put(page)
+            soon(0)
         }
     }
 
@@ -190,7 +219,8 @@ class Trail private constructor(private val context: Context) {
             // Until Firefox has restored the tabs, an empty list would look like "everything was closed".
             repeat(RESTORE_TRIES) { if (!context.components.core.store.state.restoreComplete) delay(1000) }
             if (!context.components.core.store.state.restoreComplete) return@withLock
-            repeat(MAX_ROUNDS) { if (!round()) return@withLock }
+            for (i in 1..MAX_ROUNDS) if (!round()) break
+            if (foreground && System.currentTimeMillis() < fastUntil) soon(FAST)
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -204,18 +234,25 @@ class Trail private constructor(private val context: Context) {
         val (tabs, groups) = snapshot()
         val now = tabs.toString() + groups.toString()
         var size = 0
-        val batch = waiting.take(BATCH).takeWhile { size += it.url.length + it.title.length + 40; size < MAX_BATCH_CHARS }
+        val pages = pagesOut
+        pagesOut = JSONArray()
+        val batch = if (pages.length() > 0) emptyList() else waiting.take(BATCH).takeWhile { size += it.url.length + it.title.length + 40; size < MAX_BATCH_CHARS }
         val titles = batch.map { it.title }
         val acks = JSONObject(prefs.getString("acks", "{}")!!)
         val body = JSONObject().put("v", 1).put("visits", visits(batch))
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
-        val pending = runCatching { usageFile.readLines() }.getOrDefault(emptyList())
+        if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
+        val pending = if (pages.length() > 0) emptyList() else runCatching { usageFile.readLines() }.getOrDefault(emptyList())
         var used = 0
         val usage = pending.takeWhile { used += it.length; used < MAX_USAGE_CHARS }
         if (usage.isNotEmpty()) body.put("usage", JSONArray().apply { usage.forEach { l -> runCatching { put(JSONObject(l)) } } })
-        val reply = post(body.toString().toByteArray()) ?: return false
+        val reply = post(body.toString().toByteArray())
+        if (reply == null) {
+            for (i in 0 until pages.length()) pagesOut.put(pages.get(i))   // try again next time
+            return false
+        }
         if (usage.isNotEmpty()) runCatching {
             // Records added while this was in flight are kept: only the lines that went are dropped.
             val now = usageFile.readLines()
@@ -227,7 +264,7 @@ class Trail private constructor(private val context: Context) {
         prefs.edit().putString("acks", "{}").commit()
         val commands = reply.optJSONArray("commands") ?: return false
         for (i in 0 until commands.length()) perform(commands.getJSONObject(i))
-        return commands.length() > 0 || waiting.size >= BATCH || usage.size < pending.size
+        return commands.length() > 0 || waiting.size >= BATCH || usage.size < pending.size || pages.length() > 0
     }
 
     private suspend fun snapshot(): Pair<JSONArray, JSONArray> {
@@ -258,7 +295,7 @@ class Trail private constructor(private val context: Context) {
             } catch (e: CancellationException) {
                 throw e
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                return ack(id, false, e.javaClass.simpleName)
+                return ack(id, false, (if (e is IllegalStateException) e.message else null) ?: e.javaClass.simpleName)
             }
         ack(id, true, note)
     }
@@ -293,6 +330,21 @@ class Trail private constructor(private val context: Context) {
                     urls.forEach { context.components.useCases.tabsUseCases.addTab(url = it, selectTab = false, startLoading = false) }
                 }
                 "${urls.size} tabs"
+            }
+            "page" -> {
+                val now = System.currentTimeMillis()
+                val ch = PageCommand.verify(id, c, now).getOrThrow()
+                val asked = JSONObject(prefs.getString("asks", "{}")!!).optLong(ch.tab, 0)
+                check(now - asked < PageCommand.MAX_AGE) { "not asked" }
+                val t = store.state.findTab(ch.tab) ?: error("tab closed")
+                check(!t.content.private && !QuietTabs.isQuiet(ch.tab)) { "private" }
+                val s = t.engineState.engineSession ?: error("tab not loaded")
+                val change = JSONObject().put("id", id).put("css", ch.css).put("js", ch.js).put("note", ch.note).put("sticky", ch.sticky)
+                val r = withContext(Dispatchers.Main) { SeafoxExtension.ask(s, JSONObject().put("op", "change").put("change", change), CHANGE_WAIT) }
+                    ?: error("page did not answer")
+                check(r.optBoolean("ok")) { r.optString("note").take(MAX_NOTE) }
+                fastUntil = maxOf(fastUntil, now + FAST_FOR)
+                "changed"
             }
             else -> error("unknown change")
         }
@@ -394,6 +446,12 @@ class Trail private constructor(private val context: Context) {
         private const val HTTP_ACCEPTED = 202
         private const val TIMEOUT = 15_000
         private const val LAZY = 60_000L
+        private const val FAST = 10_000L
+        private const val FAST_FOR = 15 * 60_000L
+        private const val PAGE_WAIT = 5_000L
+        private const val CHANGE_WAIT = 10_000L
+        private const val MAX_HTML = 300_000   // escaped, under the hub's 1 MB
+        private const val MAX_NOTE = 200
         private const val AFTER_OPEN = 15_000L
         private const val BATCH = 500
         private const val MAX_TITLE = 500   // the hub keeps 500

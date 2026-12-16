@@ -1,0 +1,13 @@
+:root { --bg: #fbfaf6; --fg: #1d2424; --muted: #5d6b6b; --accent: #0f6e66; --size: 19px; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121818; --fg: #dde6e4; --muted: #8fa3a0; --accent: #7fd8c8; } }
+html { background: var(--bg); color: var(--fg); }
+body { margin: 0 auto; max-width: 38em; padding: 0 18px 4em; font: var(--size)/1.6 Georgia, "Noto Serif", serif; }
+header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 1em;
+  padding: 10px 0; background: var(--bg); font: 15px/1.2 system-ui, sans-serif; border-bottom: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
+header a { color: var(--accent); }
+button { font: inherit; background: none; color: var(--fg); border: 1px solid var(--muted); border-radius: 8px; padding: 4px 10px; margin-left: 6px; }
+p { margin: 0 0 0.9em; text-align: start; hyphens: auto; }
+h2 { font-size: 1.25em; margin: 1.6em 0 0.6em; }
+.status { color: var(--muted); font-family: system-ui, sans-serif; }
+hr { border: 0; text-align: center; margin: 1.5em 0; }
+hr::after { content: "⁂"; color: var(--muted); }

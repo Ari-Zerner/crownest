@@ -7,6 +7,8 @@
   crownest-tabs queue PLAN.json [--dry]   queue changes for the phone: [{"do":"group","title":T,"tabs":[ids]},
                                           {"do":"ungroup","group":ID}, {"do":"close","tabs":[ids]}, {"do":"open","urls":[...]}]
   crownest-tabs closed                    lists of tabs Keel closed;  reopen LIST queues them to open again
+  crownest-tabs page [TAB]                the newest page Ari asked Keel about (Seafox menu), HTML saved root-only
+  crownest-tabs change TAB [--css F] [--js F] [--note T] [--sticky]   change that page, on Ari's request (signed; 1 day)
   crownest-tabs unpair DEVICE
   crownest-tabs ingest                    store what the web side received (run by crownest-tabs-ingest.path)"""
 import argparse, base64, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time
@@ -44,6 +46,7 @@ def db():
     CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY, device TEXT, body TEXT, made INT, done INT, ok INT, note TEXT);
     CREATE TABLE IF NOT EXISTS closed(list TEXT, made INT, url TEXT, title TEXT);
     CREATE TABLE IF NOT EXISTS usage(device TEXT, t INT, path TEXT, ping TEXT);
+    CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
@@ -117,6 +120,9 @@ def opened(c, m):
 
 # Android's answer to "is this version compiled ahead of time?" (androidx ProfileVerifier), as the phone reports it.
 MAX_USAGE = 500
+MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
+CHANGE_KEY = os.environ.get('CROWNEST_CHANGE_KEY', '/root/.config/crownest/command-key.pem')   # signs page changes; the phone holds the public half (trail/PageCommand.kt)
+MAX_CODE = 200_000
 USAGE_DAYS = 180   # raw records kept this long, then daily totals
 COMPILED = ('compiled', 'queued', 'not-compiled')
 
@@ -157,6 +163,15 @@ def store_sync(c, m):
                 c.execute('INSERT INTO usage VALUES(?,?,?,?)', (dev, now(), text(x.get('path'), 300), ping))
     if used:
         counts.append(f'usage={used}')
+    pages = 0
+    for x in dicts(d.get('pages'))[:MAX_PAGES]:   # pages Ari asked Keel about (Seafox's menu), with their HTML when the page gave it
+        if web(x.get('url')) and TAB_ID.fullmatch(text(x.get('tab'), 80)):
+            pages += 1
+            c.execute('INSERT INTO pages VALUES(?,?,?,?,?,?,?)', (dev, x['tab'], num(x.get('t')), x['url'], text(x.get('title'), 500),
+                                                                  text(x.get('html'), MAX_HTML), int(bool(x.get('cut')))))
+    if pages:
+        counts.append(f'pages={pages}')
+        c.execute('DELETE FROM pages WHERE t<?', (now() - PAGE_DAYS * DAY,))
     acks = dicts(d.get('acks'))
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
@@ -268,8 +283,9 @@ def usage(a):
     t0 = now() - int(m[1]) * (3600_000 if m[2] == 'h' else DAY)
     events, counters, pings = {}, {}, {}
     for r in db().execute('SELECT path, ping FROM usage WHERE t>=?', (t0,)):
-        kind = (r['path'].split('/') + [''] * 5)[3] or '?'   # /submit/<app>/<ping name>/<version>/<id>
-        pings[kind] = pings.get(kind, 0) + 1
+        after = r['path'].split('/submit/', 1)[-1].split('/')   # [https://host]/submit/<app>/<ping name>/<version>/<id>
+        ping = after[1] if len(after) > 1 and after[1] else '?'
+        pings[ping] = pings.get(ping, 0) + 1
         for kind, k, n in tally(json.loads(r['ping'])):
             d = events if kind == 'event' else counters
             d[k] = d.get(k, 0) + n
@@ -352,6 +368,46 @@ def reopen(a):
     enqueue(c, device(c)['id'], [{'do': 'open', 'urls': u[k:k + 100]} for k in range(0, len(u), 100)])
 
 
+def page(a):
+    """The newest page Ari asked Keel about (or that tab's), its HTML saved root-only for reading."""
+    q = 'SELECT * FROM pages' + (' WHERE tab=?' if a.tab else '') + ' ORDER BY t DESC LIMIT 1'
+    r = db().execute(q, (a.tab,) if a.tab else ()).fetchone() or sys.exit('no page asked about yet')
+    print(f"tab {r['tab']}  asked {ago(r['t'])}\n{r['title']}\n{r['url']}")
+    if r['html']:
+        os.makedirs(PRIV + '/pages', exist_ok=True)
+        path = f"{PRIV}/pages/{r['tab']}.html"
+        with open(path, 'w') as f:
+            f.write(r['html'])
+        print(f"html: {path} ({len(r['html'])} chars{', cut short' if r['cut'] else ''})")
+    else:
+        print('html: none (the page did not answer, e.g. a PDF): fetch the address yourself')
+
+
+def change(a):
+    """Change a page Ari asked Keel about, on Ari's request: CSS and/or a script, signed with the box's key."""
+    css = open(a.css).read() if a.css else ''
+    js = open(a.js).read() if a.js else ''
+    if not 0 < len(css) + len(js) <= MAX_CODE:
+        sys.exit('give --css and/or --js, under 200k characters together')
+    c = db()
+    dev = device(c)['id']
+    asked = c.execute('SELECT max(t) t FROM pages WHERE device=? AND tab=?', (dev, a.tab)).fetchone()['t']
+    if not asked or now() - asked > DAY:
+        sys.exit('Ari has not asked Keel about that tab in the last day')
+    cid = secrets.token_hex(8)
+    payload = json.dumps({'id': cid, 'tab': a.tab, 'made': now(), 'css': css, 'js': js, 'note': a.note[:120], 'sticky': a.sticky})
+    with open(CHANGE_KEY, 'rb') as f:
+        sig = serialization.load_pem_private_key(f.read(), None).sign(payload.encode(), ec.ECDSA(hashes.SHA256()))
+    body = {'do': 'page', 'payload': payload, 'sig': base64.b64encode(sig).decode()}
+    if a.dry:
+        return print(f'would send {len(css)} chars of CSS, {len(js)} of script to tab {a.tab}')
+    with c:
+        c.execute('INSERT INTO commands(id,device,body,made) VALUES(?,?,?,?)', (cid, dev, json.dumps(body), now()))
+    publish(c)
+    log(f'queued page change css={len(css)} js={len(js)} sticky={int(a.sticky)}')
+    print(f'queued {cid}: Seafox applies it within seconds while open (crownest-tabs status shows the result)')
+
+
 def unpair(a):
     if not re.fullmatch(r'[0-9a-f]{8,32}', a.device):
         sys.exit('give the device id from status')
@@ -381,5 +437,13 @@ if __name__ == '__main__':
     x.add_argument('--top', type=int, default=60)
     S.add_parser('reopen').add_argument('list')
     S.add_parser('unpair').add_argument('device')
+    S.add_parser('page').add_argument('tab', nargs='?')
+    x = S.add_parser('change')
+    x.add_argument('tab')
+    x.add_argument('--css')
+    x.add_argument('--js')
+    x.add_argument('--note', default='Keel changed this page')
+    x.add_argument('--sticky', action='store_true', help='keep it on that site (Ari asked)')
+    x.add_argument('--dry', action='store_true')
     a = P.parse_args()
     globals()[a.cmd](a)

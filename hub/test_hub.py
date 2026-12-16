@@ -177,6 +177,27 @@ try:
     for _ in range(25):
         z = call('/v1/pair', b'{}')[0]
     assert z == 429
+    # Asking Keel about a page: stored root-only; a change needs that ask, and goes out signed by the box's key.
+    key = ec.generate_private_key(ec.SECP256R1())
+    (R / 'change.pem').write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    ENV['CROWNEST_CHANGE_KEY'] = str(R / 'change.pem')
+    (R / 'c.css').write_text('body{font-size:20px}')
+    cli('change', 't1', '--css', str(R / 'c.css'), ok=False)   # not asked about
+    A.sync({'pages': [{'tab': 't1', 't': clock[0], 'url': 'https://a.example/x', 'title': 'Alpha page', 'html': '<p>hi</p>'},
+                      {'tab': 'bad tab!', 'url': 'https://a.example/y'}, {'tab': 't2', 'url': 'javascript:1'}]})
+    cli('ingest')
+    out = cli('page')
+    assert 'tab t1' in out and 'https://a.example/x' in out and (R / 'private/pages/t1.html').read_text() == '<p>hi</p>', out
+    cli('change', 't1', ok=False)   # nothing to change
+    assert 'queued' in cli('change', 't1', '--css', str(R / 'c.css'), '--note', 'Bigger text')
+    cmd = [x for x in A.sync({})[1]['commands'] if x['do'] == 'page'][0]
+    p = json.loads(cmd['payload'])
+    assert p['id'] == cmd['id'] and p['tab'] == 't1' and p['css'] == 'body{font-size:20px}' and p['note'] == 'Bigger text'
+    key.public_key().verify(base64.b64decode(cmd['sig']), cmd['payload'].encode(), ec.ECDSA(hashes.SHA256()))   # raises if not
+    A.sync({'acks': [{'id': cmd['id'], 'ok': True, 'note': 'changed'}]})
+    cli('ingest')
+    assert not [x for x in A.sync({})[1]['commands'] if x['do'] == 'page']
+
     cli('unpair', A.id[:8])
     assert A.sync({})[0] == 401
 

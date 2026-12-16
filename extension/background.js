@@ -1,0 +1,50 @@
+// Seafox's built-in extension, background side. Runs what a content script hands up, in that content script's own tab:
+// the page changes Ari asked Keel for (com.arizerner.crownest.trail.SeafoxExtension sends them, only for tabs Ari asked
+// about with "Ask Keel about this page"). Changes Ari wants kept on a site are stored here and reapplied on its pages.
+"use strict";
+
+const MAX_STICKY = 50;
+
+async function apply(tabId, change) {
+  if (change.css) await browser.tabs.insertCSS(tabId, { code: change.css, cssOrigin: "author", frameId: 0 });
+  if (change.js) await browser.tabs.executeScript(tabId, { code: change.js, frameId: 0 });
+}
+
+async function sticky() {
+  return (await browser.storage.local.get("sticky")).sticky || {};
+}
+
+browser.runtime.onMessage.addListener(async (msg, sender) => {
+  const tabId = sender.tab && sender.tab.id;
+  if (tabId === undefined || sender.frameId !== 0) return { ok: false, note: "no tab" };
+  const host = new URL(sender.url).host;
+  switch (msg.op) {
+    case "apply": {
+      try {
+        await apply(tabId, msg.change);
+      } catch (e) {
+        return { ok: false, note: String(e && e.message || e).slice(0, 200) };
+      }
+      if (msg.change.sticky) {
+        const all = await sticky();
+        const list = (all[host] || []).filter(c => c.id !== msg.change.id);
+        list.push({ id: msg.change.id, css: msg.change.css || "", js: msg.change.js || "" });
+        all[host] = list.slice(-MAX_STICKY);
+        await browser.storage.local.set({ sticky: all });
+      }
+      return { ok: true };
+    }
+    case "loaded": {   // a page finished loading: reapply what Ari kept on this site
+      const list = (await sticky())[host] || [];
+      for (const c of list) { try { await apply(tabId, c); } catch (e) { /* a site changed under it; leave the page as it is */ } }
+      return { kept: list.length };
+    }
+    case "forget": {   // Undo on a kept change: drop the site's kept changes
+      const all = await sticky();
+      delete all[host];
+      await browser.storage.local.set({ sticky: all });
+      return { ok: true };
+    }
+  }
+  return { ok: false, note: "unknown" };
+});

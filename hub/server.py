@@ -24,10 +24,10 @@ SCRIPT = """var c=location.hash.slice(1),a=document.getElementById('go');
 if(/^[A-Za-z0-9_-]{22,64}$/.test(c)){a.href='intent://pair?code='+c+'#Intent;scheme=crownest;package=com.arizerner.crownest;end'}
 else{a.remove();document.getElementById('t').textContent='This link is incomplete. Ask Keel for a new one.'}"""
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>Connect CrowNest</title>
+<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>Connect Seafox</title>
 <style>body{font:18px/1.5 system-ui,sans-serif;max-width:26em;margin:20vh auto;padding:0 1.2em;text-align:center}
 a{display:inline-block;background:#590896;color:#fff;text-decoration:none;padding:.8em 1.4em;border-radius:2em;font-weight:600}</style>
-<p id="t">Connect CrowNest to Keel, so Keel can help with your tabs.</p><p><a id="go" href="#">Connect CrowNest</a></p>
+<p id="t">Connect Seafox to Keel, so Keel can help with your tabs.</p><p><a id="go" href="#">Connect Seafox</a></p>
 <script>""" + SCRIPT + """</script></html>"""
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'sha256-"
        + base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode() + "'")
