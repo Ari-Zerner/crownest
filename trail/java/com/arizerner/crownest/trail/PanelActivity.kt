@@ -47,7 +47,6 @@ class PanelActivity : AppCompatActivity() {
         window.setGravity(Gravity.BOTTOM)
         window.setBackgroundDrawableResource(android.R.color.transparent)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setFinishOnTouchOutside(true)
 
         val root = LinearLayout(this).apply {
