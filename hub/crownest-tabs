@@ -415,8 +415,8 @@ def change(a):
     """Change a page Ari asked Keel about, on Ari's request: CSS and/or a script, signed with the box's key."""
     css = open(a.css).read() if a.css else ''
     js = open(a.js).read() if a.js else ''
-    if not 0 < len(css) + len(js) <= MAX_CODE:
-        sys.exit('give --css and/or --js, under 200k characters together')
+    if not (a.forget or 0 < len(css) + len(js) <= MAX_CODE):
+        sys.exit('give --css and/or --js, under 200k characters together (or --forget)')
     c = db()
     dev = device(c)['id']
     # Asked = the menu item or a panel message about that tab; the newest says which site it's on.
@@ -430,7 +430,7 @@ def change(a):
     if a.dry:
         return print(f'would send {len(css)} chars of CSS, {len(js)} of script to tab {a.tab}')
     with c:
-        cid = signed(c, dev, 'page', {'tab': a.tab, 'origin': origin, 'css': css, 'js': js, 'note': a.note[:120], 'sticky': a.sticky})
+        cid = signed(c, dev, 'page', {'tab': a.tab, 'origin': origin, 'css': css, 'js': js, 'note': a.note[:120], 'sticky': a.sticky, 'forget': a.forget})
     publish(c)
     log(f'queued page change css={len(css)} js={len(js)} sticky={int(a.sticky)}')
     print(f'queued {cid}: Seafox applies it within seconds while open (crownest-tabs status shows the result)')
@@ -508,6 +508,7 @@ if __name__ == '__main__':
     x.add_argument('--js')
     x.add_argument('--note', default='Keel changed this page')
     x.add_argument('--sticky', action='store_true', help='keep it on that site (Ari asked)')
+    x.add_argument('--forget', action='store_true', help="drop every change kept on that tab's site (Ari asked)")
     x.add_argument('--dry', action='store_true')
     a = P.parse_args()
     globals()[a.cmd](a)

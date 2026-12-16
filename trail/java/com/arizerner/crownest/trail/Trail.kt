@@ -373,7 +373,7 @@ class Trail private constructor(private val context: Context) {
                 check(!t.content.private && !QuietTabs.isQuiet(ch.tab)) { "private" }
                 check(PageCommand.origin(t.content.url) == ch.origin) { "navigated away" }
                 val s = t.engineState.engineSession ?: error("tab not loaded")
-                val change = JSONObject().put("id", id).put("css", ch.css).put("js", ch.js).put("note", ch.note).put("sticky", ch.sticky)
+                val change = JSONObject().put("id", id).put("css", ch.css).put("js", ch.js).put("note", ch.note).put("sticky", ch.sticky).put("forget", ch.forget)
                 val r = withContext(Dispatchers.Main) { SeafoxExtension.ask(s, JSONObject().put("op", "change").put("change", change), CHANGE_WAIT) }
                     ?: error("page did not answer")
                 check(r.optBoolean("ok")) { r.optString("note").take(MAX_NOTE) }

@@ -19,7 +19,7 @@ object PageCommand {
     const val MAX_AGE = 24 * 3600 * 1000L
     private const val MAX_CODE = 200_000
 
-    class Change(val tab: String, val origin: String, val css: String, val js: String, val note: String, val sticky: Boolean)
+    class Change(val tab: String, val origin: String, val css: String, val js: String, val note: String, val sticky: Boolean, val forget: Boolean)
 
     /** "https://host[:port]" of an address, as the box writes it (scheme and host lowercased). */
     fun origin(url: String): String = url.split('/').take(3).joinToString("/").lowercase()
@@ -42,7 +42,8 @@ object PageCommand {
     fun verify(id: String, c: JSONObject, now: Long): Result<Change> = runCatching {
         val p = open(id, c, now, "page")
         val css = p.optString("css"); val js = p.optString("js")
-        check(css.length + js.length in 1..MAX_CODE) { "size" }
-        Change(p.getString("tab"), p.getString("origin"), css, js, p.optString("note").take(120), p.optBoolean("sticky"))
+        val forget = p.optBoolean("forget")   // drop the changes kept on this site
+        check(forget || css.length + js.length in 1..MAX_CODE) { "size" }
+        Change(p.getString("tab"), p.getString("origin"), css, js, p.optString("note").take(120), p.optBoolean("sticky"), forget)
     }
 }

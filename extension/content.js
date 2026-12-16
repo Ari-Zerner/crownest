@@ -39,6 +39,10 @@ function connect() {
       const html = document.documentElement.outerHTML;
       port.postMessage({ op: "page", id: msg.id, url: location.href, title: document.title,
         html: html.slice(0, MAX_HTML), cut: html.length > MAX_HTML });
+    } else if (msg.op === "change" && msg.change.forget) {   // Ari asked for this site's kept changes to go
+      const r = await browser.runtime.sendMessage({ op: "forget" });
+      port.postMessage({ op: "changed", id: msg.id, ok: !!(r && r.ok), note: "forgot" });
+      setTimeout(() => location.reload(), 300);
     } else if (msg.op === "change") {
       const r = await browser.runtime.sendMessage({ op: "apply", change: msg.change });
       if (r && r.ok) bar(msg.change.note || "Keel changed this page", !!msg.change.sticky);
