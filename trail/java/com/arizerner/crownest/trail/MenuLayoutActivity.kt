@@ -58,6 +58,20 @@ class MenuLayoutActivity : AppCompatActivity() {
                 return true
             }
 
+            override fun onSelectedChanged(vh: RecyclerView.ViewHolder?, state: Int) {
+                super.onSelectedChanged(vh, state)
+                if (state == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    vh?.itemView?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    vh?.itemView?.elevation = dp(6).toFloat()
+                }
+            }
+
+            override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
+                super.clearView(rv, vh)
+                vh.itemView.elevation = 0f
+                rv.post { rv.adapter?.notifyItemRangeChanged(0, rows.size) }   // dim what's now hidden
+            }
+
             override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) = Unit
             override fun isLongPressDragEnabled() = true
         })
@@ -71,6 +85,8 @@ class MenuLayoutActivity : AppCompatActivity() {
             .setOnCancelListener { finish() }
             .show()
     }
+
+    private fun placeAt(position: Int): Place = rows.subList(0, position + 1).last { it.id == null }.place!!
 
     /** Each item takes the place of the heading above it. */
     private fun current(): List<Entry> {
@@ -101,6 +117,8 @@ class MenuLayoutActivity : AppCompatActivity() {
             }
             val row = LinearLayout(parent.context).apply {
                 gravity = Gravity.CENTER_VERTICAL
+                val bg = TypedValue().also { context.theme.resolveAttribute(android.R.attr.colorBackground, it, true) }
+                setBackgroundColor(bg.data)   // opaque while it's lifted and dragged over other rows
                 setPadding(dp(24), dp(10), dp(12), dp(10))
                 layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
@@ -124,6 +142,7 @@ class MenuLayoutActivity : AppCompatActivity() {
                 (holder.itemView as TextView).text = heading(r.place!!).uppercase()
             } else {
                 ((holder.itemView as LinearLayout).getChildAt(0) as TextView).text = MenuLayout.label(r.id)
+                holder.itemView.alpha = if (placeAt(position) == Place.HIDDEN) 0.45f else 1f
             }
         }
     }
