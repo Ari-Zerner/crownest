@@ -13,7 +13,8 @@ import mozilla.telemetry.glean.net.UploadResult
  * Where Firefox's own usage records (Glean pings: which menus, buttons, screens and features are used) go instead of Mozilla:
  * into Keel's signed sync, for redesigning Seafox around how Ari actually uses it (Ari, #browser 6895: "Eventually I'll ask you
  * to redesign the UI based on how I actually interact with the browser, so make sure you're logging"). Nothing goes to Mozilla:
- * pings that need Mozilla's relay (OHTTP) are refused, and the rest never touch the network here.
+ * pings that need Mozilla's relay (OHTTP) are refused, and the rest never touch the network here. [UsageFilter] removes
+ * anything about private browsing and any free text first.
  */
 class UsageUploader(private val context: Context) : PingUploader {
     override fun upload(request: CapablePingUploadRequest): UploadResult {
@@ -25,7 +26,13 @@ class UsageUploader(private val context: Context) : PingUploader {
             } catch (e: IOException) {
                 return HttpStatus(HTTP_BAD)   // unreadable: dropped, never retried
             }
-        Trail.get(context).usage(req.url, text)
+        val clean =
+            try {
+                UsageFilter.clean(text)
+            } catch (e: org.json.JSONException) {
+                return HttpStatus(HTTP_BAD)   // not a ping we understand: dropped, never sent
+            }
+        Trail.get(context).usage(req.url, clean)
         return HttpStatus(HTTP_OK)
     }
 
