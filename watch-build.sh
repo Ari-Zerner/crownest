@@ -2,7 +2,7 @@
 # Leave a durable watcher on the CI run for a commit: wakes this session when it ends (the project once sat idle 11 days).
 # Usage: watch-build.sh "what" BUILDTIME_ID [SHA]   (SHA defaults to HEAD). Refuses to start without a real run id.
 set -euo pipefail
-WHAT=$1; B=$2; H=${3:-$(git rev-parse HEAD)}
+WHAT=$1; B=$2; H=$(git rev-parse "${3:-HEAD}")   # full sha: CI lists full ones
 R=
 for i in $(seq 1 40); do
   R=$(gh run list -R Ari-Zerner/crownest -L 5 --json databaseId,headSha -q ".[] | select(.headSha==\"$H\") | .databaseId" | head -1)
