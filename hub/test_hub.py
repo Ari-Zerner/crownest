@@ -290,6 +290,26 @@ try:
     for D in (A, M):
         D.sync({'acks': [{'id': x['id'], 'ok': True} for x in D.sync({})[1]['commands']]})
     cli('ingest')
+
+    # Address shortcuts: the phone's list reaches the Mac signed; only the newest waits; the Mac can't change it.
+    A.sync({'shortcuts': 'az arizerner.com\n'})
+    cli('ingest')
+    M.sync({'can': ['doc', 'desktop', 'shortcuts']})   # just learned to take them: gets the current list
+    cli('ingest')
+    sc = [x for x in M.sync({})[1]['commands'] if x['do'] == 'shortcuts']
+    assert len(sc) == 1 and json.loads(sc[0]['payload'])['text'] == 'az arizerner.com\n', sc
+    key.public_key().verify(base64.b64decode(sc[0]['sig']), sc[0]['payload'].encode(), ec.ECDSA(hashes.SHA256()))
+    A.sync({'shortcuts': 'az arizerner.com\nw x/%s\n'})
+    cli('ingest')
+    A.sync({'shortcuts': 'zz newest.example\n'})
+    M.sync({'shortcuts': 'az evil.example\n'})   # ignored: the phone's list is the one Ari edits
+    cli('ingest')
+    sc = [json.loads(x['payload'])['text'] for x in M.sync({})[1]['commands'] if x['do'] == 'shortcuts']
+    assert sc == ['zz newest.example\n'], sc
+    assert not [x for x in A.sync({})[1]['commands'] if x['do'] == 'shortcuts']   # the phone has no 'shortcuts' in can
+    for D in (A, M):
+        D.sync({'acks': [{'id': x['id'], 'ok': True} for x in D.sync({})[1]['commands']]})
+    cli('ingest')
     cli('unpair', M.id[:8])
 
     cli('unpair', A.id[:8])

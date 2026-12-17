@@ -293,6 +293,9 @@ class Trail private constructor(private val context: Context) {
         val keep = LaterMenuItemProvider.saved(context)?.map { sha(TrailRules.share(it, false) ?: it) }?.sorted()   // as Keel got it
         val keepNow = keep?.joinToString(",")
         if (keep != null && keepNow != prefs.getString("later_keep", null)) body.put("later_keep", JSONArray(keep))
+        // Address shortcuts go to the box when they change, so the Mac's Seafox expands the same ones (Ari, #browser 2026-12-18).
+        val shortcuts = Shortcuts.text(context)
+        if (shortcuts != prefs.getString("shortcuts_sent", null)) body.put("shortcuts", shortcuts)
         val pending = if (pages.length() > 0) emptyList() else runCatching { usageFile.readLines() }.getOrDefault(emptyList())
         var used = 0
         val usage = pending.takeWhile { used += it.length; used < MAX_USAGE_CHARS }
@@ -304,6 +307,7 @@ class Trail private constructor(private val context: Context) {
             saidFile.writeText(JSONArray().apply { for (i in said.length() until now.length()) put(now.get(i)) }.toString())
         }
         if (reply != null && keep != null) prefs.edit().putString("later_keep", keepNow).apply()
+        if (reply != null) prefs.edit().putString("shortcuts_sent", shortcuts).apply()
         if (reply != null && later.length() > 0) runCatching {
             synchronized(laterFile) {
                 val now = JSONArray(laterFile.readText())

@@ -52,6 +52,7 @@ def db():
     CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
     CREATE TABLE IF NOT EXISTS later(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
     CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, made INT, title TEXT, by TEXT, html TEXT, gone INT DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS shortcuts(id INT PRIMARY KEY, t INT, text TEXT);
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
@@ -137,6 +138,7 @@ MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
 MAX_SAID, MAX_REPLY = 20, 4000
 MAX_LATER = 50
 MAX_DOC = 400_000
+MAX_SHORTCUTS = 20_000
 DOC_LINK = 'https://seafox.arizerner.com/p/'   # Ari #general 7835: "URL should be seafox not crownest"
 OLD_DOC_LINK = 'https://crownest.arizerner.com/p/'   # still opens in every Seafox; given out while one doesn't know the seafox host yet
 
@@ -160,9 +162,26 @@ def store_sync(c, m):
     app = d.get('app')
     if isinstance(app, dict) and isinstance(app.get('code'), int) and app.get('compiled') in COMPILED:
         c.execute('UPDATE devices SET app=? WHERE id=?', (f"{app['code']} {app['compiled']}", dev))
+    counts = []
+    was = (c.execute('SELECT can FROM devices WHERE id=?', (dev,)).fetchone()['can'] or '').split()
     if isinstance(d.get('can'), list):
         c.execute('UPDATE devices SET can=? WHERE id=?', (' '.join(sorted({w for w in d['can'] if isinstance(w, str) and re.fullmatch(r'[a-z]{1,20}', w)})), dev))
-    counts = []
+    can = (c.execute('SELECT can FROM devices WHERE id=?', (dev,)).fetchone()['can'] or '').split()
+    # Address shortcuts (Ari, #browser 2026-12-18: the Mac should expand them like the phone): the phone's list is the one
+    # Ari edits; it goes to every Seafox that takes them, signed by the box (a forged list could send az to another site).
+    sc = d.get('shortcuts')
+    if 'desktop' not in can and isinstance(sc, str) and len(sc) <= MAX_SHORTCUTS:
+        old_sc = c.execute('SELECT text FROM shortcuts WHERE id=1').fetchone()
+        if not old_sc or old_sc['text'] != sc:
+            c.execute('INSERT OR REPLACE INTO shortcuts VALUES(1,?,?)', (now(), sc))
+            for r in c.execute('SELECT id, can FROM devices').fetchall():
+                if 'shortcuts' in (r['can'] or '').split():
+                    send_shortcuts(c, r['id'], sc)
+            counts.append('shortcuts')
+    elif 'shortcuts' in can and 'shortcuts' not in was:   # a Seafox that just learned to take them gets the current list
+        row = c.execute('SELECT text FROM shortcuts WHERE id=1').fetchone()
+        if row:
+            send_shortcuts(c, dev, row['text'])
     if isinstance(d.get('tabs'), list):
         c.execute('DELETE FROM tabs WHERE device=?', (dev,))
         c.execute('DELETE FROM groups WHERE device=?', (dev,))
@@ -483,6 +502,12 @@ def signed(c, dev, kind, fields):
     body = {'do': kind, 'payload': payload, 'sig': base64.b64encode(sig).decode()}
     c.execute('INSERT INTO commands(id,device,body,made) VALUES(?,?,?,?)', (cid, dev, json.dumps(body), now()))
     return cid
+
+
+def send_shortcuts(c, dev, sc):
+    # Only the newest list matters: drop any older one still waiting for this device.
+    c.execute("DELETE FROM commands WHERE device=? AND done IS NULL AND body LIKE '{\"do\": \"shortcuts\"%'", (dev,))
+    signed(c, dev, 'shortcuts', {'text': sc})
 
 
 def reply(a):

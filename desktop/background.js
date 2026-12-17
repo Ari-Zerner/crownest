@@ -109,7 +109,7 @@ async function round() {
   const acks = (await get("acks")) || [];
   const keep = await laterKeep();
   const keepNow = keep.join(",");
-  const body = { v: 1, can: ["doc", "desktop", "seafoxlink"], visits, acks };
+  const body = { v: 1, can: ["doc", "desktop", "seafoxlink", "shortcuts"], visits, acks };
   if (tabsNow !== sentTabs) body.tabs = tabs, body.groups = [];
   if (out.length) body.pages = out;
   if (said.length) body.said = said;
@@ -195,6 +195,14 @@ async function run(c) {
       else docs[p.doc] = { title: String(p.title || "").slice(0, 300), html: String(p.html).slice(0, 400000), made: p.made };
       await put("docs", docs);
       return p.gone ? "removed" : "saved";
+    }
+    case "shortcuts": {   // the phone's address shortcuts (shortcuts.js); an older list never replaces a newer one
+      const p = await open(c, "shortcuts", DOC_AGE);
+      if (typeof p.text !== "string" || p.text.length > 20000) throw new Error("bad list");
+      const had = await get("shortcuts");
+      if (had && had.made >= p.made) return "older";
+      await put("shortcuts", { text: p.text, made: p.made });
+      return "saved";
     }
     case "page": {
       const p = await open(c, "page", DAY);
@@ -336,7 +344,7 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
       soon(0);
       return { missing: true };
     }
-    case "settings": if (!fromUs) return null; if ("on" in msg) await put("on", !!msg.on); return { paired: !!(await get("paired")), on: !!(await get("on")), device: await get("device") };
+    case "settings": if (!fromUs) return null; if ("on" in msg) await put("on", !!msg.on); return { paired: !!(await get("paired")), on: !!(await get("on")), device: await get("device"), shortcuts: ((await get("shortcuts")) || {}).text || "" };
     case "unpair": if (fromUs) { await put("paired", false); await put("device", ""); } return null;
     // Content scripts (top frame of a normal tab)
     case "pair": return tab && !tab.incognito && sender.url.startsWith(BOX + "/pair") ? pair(String(msg.code)) : false;

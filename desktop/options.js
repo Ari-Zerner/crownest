@@ -5,6 +5,7 @@ async function show(change) {
   document.getElementById("on").checked = s.on;
   document.getElementById("on").disabled = !s.paired;
   document.getElementById("unpair").hidden = !s.paired;
+  document.getElementById("shortcuts").textContent = s.shortcuts.split("\n").filter(l => l.trim() && !l.trim().startsWith("#")).join("\n") || "None yet: they arrive from your phone.";
 }
 document.getElementById("on").addEventListener("change", e => show({ on: e.target.checked }));
 document.getElementById("unpair").addEventListener("click", async () => { await browser.runtime.sendMessage({ op: "unpair" }); show({}); });
