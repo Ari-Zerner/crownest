@@ -207,6 +207,7 @@ try:
     rp = [x for x in cmds if x['do'] == 'reply'][0]
     key.public_key().verify(base64.b64decode(rp['sig']), rp['payload'].encode(), ec.ECDSA(hashes.SHA256()))
     assert json.loads(rp['payload'])['text'] == 'Done: bigger text' and json.loads(rp['payload'])['do'] == 'reply'
+    assert json.loads(rp['payload'])['url'] == 'https://b.example/p'   # the panel files it under that site
     assert [json.loads(x['payload'])['origin'] for x in cmds if x['do'] == 'page'] == ['https://b.example']
     assert 'Keel Done: bigger text' in cli('chat')
     A.sync({'acks': [{'id': x['id'], 'ok': True} for x in cmds]})
@@ -214,11 +215,18 @@ try:
     cli('ingest')
     assert not [x for x in A.sync({})[1]['commands'] if x['do'] == 'page']
 
+    # Save for later: kept on the box, listed by `later`; non-web addresses dropped.
+    assert 'nothing saved' in cli('later')
+    A.sync({'later': [{'t': clock[0], 'url': 'https://c.example/long-read', 'title': 'Long read'}, {'t': clock[0], 'url': 'javascript:x'}]})
+    cli('ingest')
+    out = cli('later')
+    assert 'Long read' in out and 'c.example/long-read' in out and 'javascript' not in out, out
+
     cli('unpair', A.id[:8])
     assert A.sync({})[0] == 401
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()
-    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', first, late))
+    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', first, late))
     print('hub tests passed')
 finally:
     srv.terminate()

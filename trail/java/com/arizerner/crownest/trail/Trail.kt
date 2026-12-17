@@ -67,6 +67,7 @@ class Trail private constructor(private val context: Context) {
     @Volatile var panelOpen = false   // the Keel panel is on screen: check for answers every few seconds
         set(v) { field = v; if (v) { fastUntil = maxOf(fastUntil, System.currentTimeMillis() + FAST_FOR); soon(0) } }
     private val saidFile by lazy { File(context.filesDir, "keel-panel-out.json") }   // Ari's panel messages not yet sent
+    private val laterFile by lazy { File(context.filesDir, "keel-later-out.json") }   // tabs saved for later, not yet sent
 
     init {
         scope.launch(Dispatchers.Main) {
@@ -138,6 +139,20 @@ class Trail private constructor(private val context: Context) {
             out.put(JSONObject().put("t", System.currentTimeMillis()).put("tab", tab).put("url", t.content.url)
                 .put("title", t.content.title.take(MAX_TITLE)).put("text", text.take(MAX_SAY)))
             runCatching { saidFile.writeText(out.toString()) }
+            soon(0)
+        }
+    }
+
+    /** Ari closed this page with "Save for later": Keel gets it with the next sync (never private or off-history tabs). */
+    fun later(url: String, title: String, private: Boolean) {
+        val shared = TrailRules.share(url, private) ?: return
+        scope.launch {
+            if (!paired || !on) return@launch
+            synchronized(laterFile) {
+                val out = runCatching { JSONArray(laterFile.readText()) }.getOrDefault(JSONArray())
+                out.put(JSONObject().put("t", System.currentTimeMillis()).put("url", shared).put("title", title.take(MAX_TITLE)))
+                runCatching { laterFile.writeText(out.toString()) }
+            }
             soon(0)
         }
     }
@@ -267,6 +282,8 @@ class Trail private constructor(private val context: Context) {
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)
+        val later = runCatching { JSONArray(laterFile.readText()) }.getOrDefault(JSONArray())
+        if (later.length() > 0) body.put("later", later)
         val pending = if (pages.length() > 0) emptyList() else runCatching { usageFile.readLines() }.getOrDefault(emptyList())
         var used = 0
         val usage = pending.takeWhile { used += it.length; used < MAX_USAGE_CHARS }
@@ -276,6 +293,12 @@ class Trail private constructor(private val context: Context) {
             // Messages written while this was in flight stay for the next one.
             val now = JSONArray(saidFile.readText())
             saidFile.writeText(JSONArray().apply { for (i in said.length() until now.length()) put(now.get(i)) }.toString())
+        }
+        if (reply != null && later.length() > 0) runCatching {
+            synchronized(laterFile) {
+                val now = JSONArray(laterFile.readText())
+                laterFile.writeText(JSONArray().apply { for (i in later.length() until now.length()) put(now.get(i)) }.toString())
+            }
         }
         if (reply == null) {
             if (pagesOut.length() == 0) pagesOut = pages   // try again next time, unless Ari has since asked about another
@@ -361,7 +384,7 @@ class Trail private constructor(private val context: Context) {
             }
             "reply" -> {
                 val p = PageCommand.open(id, c, System.currentTimeMillis(), "reply")
-                PanelChat.heard(context, p.getString("text").take(MAX_SAY))
+                PanelChat.heard(context, p.getString("text").take(MAX_SAY), p.optString("url"))
                 "shown"
             }
             "page" -> {

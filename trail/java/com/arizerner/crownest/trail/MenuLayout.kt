@@ -53,6 +53,6 @@ object MenuLayout {
         "MoveToNormalTabs" to "Move to normal tabs", "ReportBrokenSite" to "Report broken site", "Shortcut" to "Add to shortcuts",
         "AddToHomeScreen" to "Add to home screen", "TabGroup" to "Add to tab group", "SaveToCollection" to "Save to collection",
         "OpenInApp" to "Open in app", "SaveAsPdf" to "Save as PDF", "Print" to "Print", "KeelQuietTab" to "Off-history tab",
-        "KeelReader" to "Add to Reader", "KeelAsk" to "Ask Keel about this page", "KeelTextView" to "Text view (PDFs)",
+        "KeelReader" to "Add to Reader", "KeelAsk" to "Ask Keel about this page", "KeelTextView" to "Text view (PDFs)", "KeelLater" to "Save for later",
     )
 }

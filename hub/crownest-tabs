@@ -50,6 +50,7 @@ def db():
     CREATE TABLE IF NOT EXISTS usage(device TEXT, t INT, path TEXT, ping TEXT);
     CREATE TABLE IF NOT EXISTS chat(device TEXT, t INT, who TEXT, tab TEXT, url TEXT, title TEXT, text TEXT);
     CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
+    CREATE TABLE IF NOT EXISTS later(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
@@ -131,6 +132,7 @@ def opened(c, m):
 MAX_USAGE = 500
 MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
 MAX_SAID, MAX_REPLY = 20, 4000
+MAX_LATER = 50
 CHANGE_KEY = os.environ.get('CROWNEST_CHANGE_KEY', '/root/.config/crownest/command-key.pem')   # signs page changes; the phone holds the public half (trail/PageCommand.kt)
 MAX_CODE = 200_000
 USAGE_DAYS = 180   # raw records kept this long, then daily totals
@@ -201,6 +203,13 @@ def store_sync(c, m):
     elif pages:
         tell('Ari tapped "Ask Keel about this page" in Seafox and the Keel panel is open; Ari\'s message will follow. '
              '`crownest-tabs page` shows the page.', wait=False)
+    # Tabs Ari closed with "Save for later" (Ari, #browser, 2026-12-17: "check this out someday later, close the tab for now ...
+    # Obviously Keel gets the list"). Seafox also keeps them in a Later bookmarks folder.
+    later = [x for x in dicts(d.get('later'))[:MAX_LATER] if web(x.get('url'))]
+    for x in later:
+        c.execute('INSERT OR REPLACE INTO later VALUES(?,?,?,?)', (dev, num(x.get('t')), x['url'], text(x.get('title'), 500)))
+    if later:
+        counts.append(f'later={len(later)}')
     acks = dicts(d.get('acks'))
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
@@ -456,8 +465,11 @@ def reply(a):
     c = db()
     dev = device(c)['id']
     with c:
-        cid = signed(c, dev, 'reply', {'text': words})
-        c.execute('INSERT INTO chat VALUES(?,?,?,?,?,?,?)', (dev, now(), 'keel', '', '', '', words))
+        # The panel shows each site's conversation on its own: the answer goes with the page Ari last wrote about.
+        last = c.execute("SELECT tab, url, title FROM chat WHERE who='ari' ORDER BY t DESC, rowid DESC LIMIT 1").fetchone()
+        tab, url, title = (last['tab'], last['url'], last['title']) if last else ('', '', '')
+        cid = signed(c, dev, 'reply', {'text': words, 'url': url})
+        c.execute('INSERT INTO chat VALUES(?,?,?,?,?,?,?)', (dev, now(), 'keel', tab, url, title, words))
     publish(c)
     log(f'panel reply chars={len(words)}')
     print(f'queued {cid}: shows in the panel at the next sync (seconds while it is open)')
@@ -469,6 +481,15 @@ def chat(a):
     for r in reversed(rows):
         where = f"  [{r['title'][:60]} | {r['url'][:120]}]" if r['who'] == 'ari' else ''
         print(time.strftime('%m-%d %H:%MZ', time.gmtime(r['t'] / 1000)), 'Ari ' if r['who'] == 'ari' else 'Keel', r['text'], where)
+
+
+def later_list(a):
+    """Tabs Ari closed with "Save for later", newest first (untrusted page text)."""
+    rows = db().execute('SELECT * FROM later ORDER BY t DESC LIMIT ?', (a.n,)).fetchall()
+    for r in rows:
+        print(time.strftime('%Y-%m-%d', time.gmtime(r['t'] / 1000)), r['title'][:80], r['url'][:300])
+    if not rows:
+        print('nothing saved for later yet')
 
 
 def unpair(a):
@@ -503,6 +524,7 @@ if __name__ == '__main__':
     S.add_parser('page').add_argument('tab', nargs='?')
     S.add_parser('reply').add_argument('text', nargs='+')
     S.add_parser('chat').add_argument('--n', type=int, default=30)
+    S.add_parser('later', help='tabs Ari saved for later').add_argument('--n', type=int, default=100)
     x = S.add_parser('change')
     x.add_argument('tab')
     x.add_argument('--css')
@@ -512,4 +534,4 @@ if __name__ == '__main__':
     x.add_argument('--forget', action='store_true', help="drop every change kept on that tab's site (Ari asked)")
     x.add_argument('--dry', action='store_true')
     a = P.parse_args()
-    globals()[a.cmd](a)
+    globals()['later_list' if a.cmd == 'later' else a.cmd](a)

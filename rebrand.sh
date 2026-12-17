@@ -92,6 +92,12 @@ rep $MC/configuration/BrowserMenuConfiguration.kt '                    id = TOOL
                     presentationMode = Row,
                     items =
                         com.arizerner.crownest.trail.MenuLayout.tools(listOf('
+rep $MC/configuration/BrowserMenuConfiguration.kt '                            Bookmark,
+                            FindInPage,
+' '                            Bookmark,
+                            FenixMenuItem.KeelLater,
+                            FindInPage,
+'
 rep $MC/configuration/BrowserMenuConfiguration.kt '                                    Print,
                                 )
                             ),
@@ -161,6 +167,9 @@ rep $MC/configuration/FenixMenuItem.kt '    data object MoveToNormalTabs : Fenix
 
     /** Seafox: a PDF as plain text (com.arizerner.crownest.trail.PageMenuItemProvider). */
     data object KeelTextView : FenixMenuItem
+
+    /** Seafox: close the tab, keeping it in Bookmarks > Later and on the list Keel gets (com.arizerner.crownest.trail.LaterMenuItemProvider). */
+    data object KeelLater : FenixMenuItem
 '
 rep $MC/configuration/BrowserMenuConfiguration.kt '                                    MoveToNormalTabs,
 ' '                                    MoveToNormalTabs,
@@ -178,6 +187,15 @@ rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs 
                     target = target,
                     kind = if (item == FenixMenuItem.KeelAsk) com.arizerner.crownest.trail.PageMenuItemProvider.Kind.ASK
                         else com.arizerner.crownest.trail.PageMenuItemProvider.Kind.TEXT,
+                    scope = menuViewScope,
+                )
+
+            FenixMenuItem.KeelLater ->
+                com.arizerner.crownest.trail.LaterMenuItemProvider(
+                    context = context.applicationContext,
+                    browserStore = browserStore,
+                    tabsUseCases = useCases.tabsUseCases,
+                    target = target,
                     scope = menuViewScope,
                 )
 
