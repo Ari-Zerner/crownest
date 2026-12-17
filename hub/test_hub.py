@@ -86,6 +86,9 @@ try:
     assert (B.pair('x' * 32), A.pair(first), B.pair(first)) == (202, 202, 202)
     cli('ingest')
     assert set(json.load(open(R / 'pub/devices.json'))) == {A.id}
+    M = Phone()   # the Mac, paired now (before the rate-limit test below fills the window); used further down
+    assert M.pair(new_code()) == 202
+    cli('ingest')
     assert call('/v1/pair', b'{"code":"short"}')[0] == 400
     late = new_code()
     q = sqlite3.connect(R / 'private/trail.db')
@@ -258,6 +261,26 @@ try:
     assert not sqlite3.connect(R / 'private' / 'trail.db').execute("SELECT 1 FROM commands WHERE body LIKE '%kind%'").fetchall()
     A.sync({'acks': [{'id': x['id'], 'ok': True} for x in A.sync({})[1]['commands']]})
     cli('ingest')
+
+    # The Mac (Firefox + the Seafox extension) pairs as a second device: tab plans stay the phone's; panel replies and page
+    # changes go to whichever device Ari asked from; private pages go to both.
+    assert M.sync({'can': ['doc', 'desktop'], 'tabs': [{'id': 'm-7', 'url': 'https://m.example/', 'title': 'Mac page'}]})[0] == 200
+    cli('ingest')
+    assert 'Mac page' not in cli('tabs')   # still the phone's tabs
+    M.sync({'said': [{'t': clock[0], 'tab': 'm-7', 'url': 'https://m.example/doc', 'title': 'Mac page', 'text': 'tidy this'}]})
+    cli('ingest')
+    assert 'queued' in cli('reply', 'Tidied')
+    assert 'queued' in cli('change', 'm-7', '--css', str(R / 'c.css'))
+    mc = M.sync({})[1]['commands']
+    assert {x['do'] for x in mc} == {'reply', 'page'} and json.loads([x for x in mc if x['do'] == 'page'][0]['payload'])['origin'] == 'https://m.example'
+    assert not [x for x in A.sync({})[1]['commands'] if x['do'] in ('reply', 'page')]
+    link = cli('doc', 'publish', str(R / 'portrait.md'), '--from', 'general').splitlines()[0]
+    assert [x['do'] for x in M.sync({})[1]['commands'] if x['do'] == 'doc'] and [x for x in A.sync({})[1]['commands'] if x['do'] == 'doc']
+    cli('doc', 'rm', link)
+    for D in (A, M):
+        D.sync({'acks': [{'id': x['id'], 'ok': True} for x in D.sync({})[1]['commands']]})
+    cli('ingest')
+    cli('unpair', M.id[:8])
 
     cli('unpair', A.id[:8])
     assert A.sync({})[0] == 401

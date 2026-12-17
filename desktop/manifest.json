@@ -1,0 +1,32 @@
+{
+  "manifest_version": 2,
+  "name": "Seafox",
+  "version": "1.0.0",
+  "description": "Seafox on the Mac: Keel built into Firefox. The Keel panel, page changes, Save for later, private pages and the tab trail, linked to Ari's box.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "seafox-desktop@arizerner.com",
+      "strict_min_version": "128.0",
+      "update_url": "https://download.arizerner.com/crownest/firefox/updates.json"
+    }
+  },
+  "icons": { "48": "icon.svg", "96": "icon.svg" },
+  "permissions": ["<all_urls>", "tabs", "storage", "unlimitedStorage", "bookmarks", "history", "menus", "alarms"],
+  "background": { "scripts": ["keys.js", "rules.js", "background.js"] },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ],
+  "sidebar_action": {
+    "default_title": "Keel",
+    "default_panel": "panel.html",
+    "default_icon": "icon.svg",
+    "open_at_install": false
+  },
+  "browser_action": { "default_title": "Ask Keel about this page", "default_icon": "icon.svg" },
+  "commands": {
+    "_execute_sidebar_action": { "suggested_key": { "default": "Alt+K" }, "description": "Open the Keel panel" },
+    "save-later": { "suggested_key": { "default": "Alt+L" }, "description": "Save this tab for later and close it" }
+  },
+  "options_ui": { "page": "options.html", "browser_style": false },
+  "content_security_policy": "script-src 'self'; object-src 'none'"
+}
