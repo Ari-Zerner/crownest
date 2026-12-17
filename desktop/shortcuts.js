@@ -34,6 +34,8 @@ function expandShortcut(typed, rules) {
 // Firefox turns what's typed into either an address (az/x → http://az/x, app.az/x → http://app.az/x) or a search
 // (az, w cats → the search engine). Only typed loads count: a page's own links and redirects carry an origin.
 const SEARCH_PARAMS = ["q", "p", "query", "text", "wd"];
+// Only search engines' own pages count as a typed search (a typed https://example.com/?q=az stays as it is).
+const SEARCH_HOST = /(^|\.)(google|duckduckgo|bing|startpage|kagi|ecosia|yahoo|yandex|baidu|qwant|brave|mojeek)\.[a-z.]+$/;
 let shortcutRules = [];
 
 async function loadShortcuts() {
@@ -42,8 +44,8 @@ async function loadShortcuts() {
 
 function typedFrom(url) {
   const u = new URL(url);
-  const words = SEARCH_PARAMS.map(k => u.searchParams.get(k)).find(Boolean);
   const host = u.hostname.toLowerCase();
+  const words = SEARCH_HOST.test(host) ? SEARCH_PARAMS.map(k => u.searchParams.get(k)).find(Boolean) : null;
   const own = shortcutRules.some(r => !r.target.includes("%s") && (host === r.key || host.endsWith("." + r.key)));
   if (own) return [host + (u.pathname === "/" && !u.search && !u.hash ? "" : u.pathname + u.search + u.hash)];
   return words ? [words] : [];
