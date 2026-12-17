@@ -572,8 +572,10 @@ def doc(a):
         if not c.execute('SELECT 1 FROM docs WHERE id=?', (did,)).fetchone():
             sys.exit('no such private page (crownest-tabs doc list)')
         with c:
-            signed(c, dev, 'doc', {'doc': did, 'gone': True})
+            rm = signed(c, dev, 'doc', {'doc': did, 'gone': True})
             c.execute('UPDATE docs SET gone=1, html=NULL WHERE id=?', (did,))
+            # Its earlier publish commands hold the page too: drop them (an undelivered one is moot now).
+            c.execute("DELETE FROM commands WHERE id<>? AND body LIKE ?", (rm, f'%{did}%'))
         publish(c)
         log('doc removed')
         return print('removed: Seafox deletes its copy at the next sync')

@@ -255,6 +255,7 @@ try:
     gone = [json.loads(x['payload']) for x in A.sync({})[1]['commands'] if x['do'] == 'doc' and x['id'] != dc['id']]
     assert gone and gone[0]['gone'] is True and 'html' not in gone[0]
     assert '(removed)' in cli('doc', 'list')
+    assert not sqlite3.connect(R / 'private' / 'trail.db').execute("SELECT 1 FROM commands WHERE body LIKE '%kind%'").fetchall()
     A.sync({'acks': [{'id': x['id'], 'ok': True} for x in A.sync({})[1]['commands']]})
     cli('ingest')
 
