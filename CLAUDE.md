@@ -63,7 +63,7 @@ Ari's everyday browser, replacing Chrome, with Keel built in. Project started by
 - **Icon:** `branding/make.py` (dark crow in a purple nest on lavender) writes `branding/out`, which rebrand.sh lays over
   Firefox's logos. Fox illustrations remain in places.
 - 2026-12-12: first green build was run 46584758738 (161.0, 52 min, Dec 1), never published (no version name). Moved to 162.0 with
-  `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (the project
+  `-PversionName` from the tag; nothing has run on a phone yet. After each push, leave a durable watcher on the CI run (`./watch-build.sh "what" BUILDTIME_ID`) (the project
   sat idle 11 days because nothing woke this session when the build finished).
 - 2026-12-12: live APK is 162.0 / 2016201642 (run 48978518651, 45 min): own icon, no self-updater. Ari had installed the earlier
   one by hand; install card posted in #browser (`keel-chat post --action '{"kind":"apps","app":"crownest"}'`). Asked Ari whether it
