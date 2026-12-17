@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build, sign and publish Seafox for the Mac (the Firefox extension in this folder).
 
-  desktop/release.py            zip it with a fresh version, have Mozilla sign it (unlisted: only Ari gets it), publish
+  desktop/release.py            zip it with a fresh version, have Mozilla sign it (unlisted: only Ari gets it), publish with app-download
   desktop/release.py --dry      just build the .xpi and check it
 
 Firefox installs only extensions Mozilla has signed. Unlisted signing is automatic and needs AMO API credentials, read from
@@ -117,7 +117,9 @@ def main():
     updates = {'addons': {ID: {'updates': [{'version': ver, 'update_link': f'{HOSTED}seafox-{ver}.xpi', 'update_hash': f'sha256:{sha}'}]}}}
     (OUT / 'updates.json').write_text(json.dumps(updates, indent=1))
     print(f'signed {signed} sha256 {sha}')
-    print('publish: hand', signed, 'and', OUT / 'updates.json', 'to the download host (see CLAUDE.md)')
+    # @apps's download host: checks the signature, id, version and hash; xpi first, updates.json last.
+    subprocess.run(['app-download', 'publish-firefox', 'crownest', '--xpi', str(signed), '--updates', str(OUT / 'updates.json'), '--from', 'browser'], check=True)
+    print(f'live: {HOSTED}seafox-{ver}.xpi (install link for Ari) and {HOSTED}updates.json')
 
 
 main()
