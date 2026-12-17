@@ -25,7 +25,7 @@ object PageCommand {
     fun origin(url: String): String = url.split('/').take(3).joinToString("/").lowercase()
 
     /** The signed payload of command [c] (id [id]) if signature, id, kind and age check out. */
-    fun open(id: String, c: JSONObject, now: Long, kind: String): JSONObject {
+    fun open(id: String, c: JSONObject, now: Long, kind: String, maxAge: Long = MAX_AGE): JSONObject {
         val payload = c.getString("payload")
         val sig = Base64.decode(c.getString("sig"), Base64.DEFAULT)
         val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.decode(BOX_KEY, Base64.DEFAULT)))
@@ -34,7 +34,7 @@ object PageCommand {
         val p = JSONObject(payload)
         check(p.getString("id") == id) { "wrong id" }
         check(p.getString("do") == kind) { "wrong kind" }
-        check(now - p.getLong("made") in -300_000L..MAX_AGE) { "too old" }
+        check(now - p.getLong("made") in -300_000L..maxAge) { "too old" }
         return p
     }
 

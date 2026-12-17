@@ -143,6 +143,9 @@ class Trail private constructor(private val context: Context) {
         }
     }
 
+    /** A private page Ari opened isn't on the phone yet: fetch now, and keep checking for a minute while Seafox is open. */
+    fun fetchSoon() { fastUntil = maxOf(fastUntil, System.currentTimeMillis() + 60_000); soon(0) }
+
     /** Ari closed this page with "Save for later": Keel gets it with the next sync (never private or off-history tabs). */
     fun later(url: String, title: String, private: Boolean) {
         val shared = TrailRules.share(url, private) ?: return
@@ -388,6 +391,7 @@ class Trail private constructor(private val context: Context) {
                 }
                 "${urls.size} tabs"
             }
+            "doc" -> PrivatePages.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "doc", DOC_AGE))   // a private page
             "reply" -> {
                 val p = PageCommand.open(id, c, System.currentTimeMillis(), "reply")
                 PanelChat.heard(context, p.getString("text").take(MAX_SAY), p.optString("url"))
@@ -511,6 +515,7 @@ class Trail private constructor(private val context: Context) {
         private const val LAZY = 60_000L
         private const val FAST = 10_000L
         private const val PANEL_FAST = 3_000L
+        private const val DOC_AGE = 30 * 24 * 3600 * 1000L   // a private page still arrives if the phone was off for weeks
         private const val PAGE_AGAIN = 10 * 60_000L
         private const val MAX_SAY = 4000
         private const val FAST_FOR = 15 * 60_000L

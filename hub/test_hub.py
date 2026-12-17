@@ -235,11 +235,31 @@ try:
     out = cli('later')
     assert 'Old read' not in out and 'Long read' in out, out
 
+    # Private pages: signed to the phone inside the sync; the link's server shows only a stub.
+    (R / 'portrait.md').write_text('# Secret portrait\n\nAri is **kind** <b>raw</b>.\n')
+    link = cli('doc', 'publish', str(R / 'portrait.md'), '--from', 'general').splitlines()[0]
+    did = link.rsplit('/', 1)[1]
+    assert re.fullmatch(r'[0-9a-f]{32}', did), link
+    dc = [x for x in A.sync({})[1]['commands'] if x['do'] == 'doc'][0]
+    key.public_key().verify(base64.b64decode(dc['sig']), dc['payload'].encode(), ec.ECDSA(hashes.SHA256()))
+    dp = json.loads(dc['payload'])
+    assert dp['doc'] == did and dp['title'] == 'Secret portrait' and '<strong>kind</strong> &lt;b&gt;raw' in dp['html'], dp
+    code, page = call('/p/' + did)
+    assert code == 200 and b'only in Seafox' in page and b'Secret' not in page and b'kind' not in page
+    assert call('/p/' + did + 'x')[0] == 404
+    assert 'Secret portrait' in cli('doc', 'list')
+    cli('doc', 'rm', link)
+    gone = [json.loads(x['payload']) for x in A.sync({})[1]['commands'] if x['do'] == 'doc' and x['id'] != dc['id']]
+    assert gone and gone[0]['gone'] is True and 'html' not in gone[0]
+    assert '(removed)' in cli('doc', 'list')
+    A.sync({'acks': [{'id': x['id'], 'ok': True} for x in A.sync({})[1]['commands']]})
+    cli('ingest')
+
     cli('unpair', A.id[:8])
     assert A.sync({})[0] == 401
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()
-    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', first, late))
+    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', 'Secret', 'portrait', first, late))
     print('hub tests passed')
 finally:
     srv.terminate()

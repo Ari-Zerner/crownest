@@ -14,8 +14,14 @@ async function sticky() {
   return (await browser.storage.local.get("sticky")).sticky || {};
 }
 
+const PAGE = browser.runtime.getURL("page.html");
+
 browser.runtime.onMessage.addListener(async (msg, sender) => {
   const tabId = sender.tab && sender.tab.id;
+  if (msg.op === "doc") {   // page.html asks for a private page; only our own page view may
+    if (!sender.url || !sender.url.startsWith(PAGE)) return { missing: true };
+    try { return await browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id: String(msg.id) }); } catch (e) { return { missing: true }; }
+  }
   if (tabId === undefined || sender.frameId !== 0) return { ok: false, note: "no tab" };
   const host = new URL(sender.url).host;
   switch (msg.op) {
@@ -41,6 +47,11 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
     }
     case "panel": {   // the Keel button on one of Ari's own apps: Seafox opens the Keel panel over it
       try { await browser.runtime.sendNativeMessage("seafox_bg", { op: "panel", url: sender.url }); } catch (e) { return { ok: false }; }
+      return { ok: true };
+    }
+    case "private": {   // a private page's link was opened: show it from the phone's copy, in the same tab
+      if (!/^[0-9a-f]{32}$/.test(msg.id)) return { ok: false };
+      await browser.tabs.update(tabId, { url: PAGE + "#" + msg.id });
       return { ok: true };
     }
     case "forget": {   // Undo on a kept change: drop the site's kept changes

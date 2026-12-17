@@ -72,7 +72,13 @@ function keelButton() {
   document.documentElement.appendChild(el);
 }
 
-if (window.top === window) {
+// A private page's link (https://crownest.arizerner.com/p/ID): the server has only a stub; Seafox shows the page itself,
+// which reached the phone signed, inside the sync (com.arizerner.crownest.trail.PrivatePages).
+const PRIVATE = location.host === "crownest.arizerner.com" && /^\/p\/([0-9a-f]{32})$/.exec(location.pathname);
+
+if (window.top === window && PRIVATE) {
+  browser.runtime.sendMessage({ op: "private", id: PRIVATE[1] });
+} else if (window.top === window) {
   connect();
   keelButton();
   browser.runtime.sendMessage({ op: "loaded" }).then(r => {

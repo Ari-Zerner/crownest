@@ -13,7 +13,7 @@
   crownest-tabs chat [--n 30]             the Keel panel's conversation
   crownest-tabs unpair DEVICE
   crownest-tabs ingest                    store what the web side received (run by crownest-tabs-ingest.path)"""
-import argparse, base64, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time
+import argparse, base64, pathlib, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, time
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -51,6 +51,7 @@ def db():
     CREATE TABLE IF NOT EXISTS chat(device TEXT, t INT, who TEXT, tab TEXT, url TEXT, title TEXT, text TEXT);
     CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
     CREATE TABLE IF NOT EXISTS later(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
+    CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, made INT, title TEXT, by TEXT, html TEXT, gone INT DEFAULT 0);
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
@@ -133,6 +134,8 @@ MAX_USAGE = 500
 MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
 MAX_SAID, MAX_REPLY = 20, 4000
 MAX_LATER = 50
+MAX_DOC = 400_000
+DOC_LINK = 'https://crownest.arizerner.com/p/'
 CHANGE_KEY = os.environ.get('CROWNEST_CHANGE_KEY', '/root/.config/crownest/command-key.pem')   # signs page changes; the phone holds the public half (trail/PageCommand.kt)
 MAX_CODE = 200_000
 USAGE_DAYS = 180   # raw records kept this long, then daily totals
@@ -491,6 +494,102 @@ def chat(a):
         print(time.strftime('%m-%d %H:%MZ', time.gmtime(r['t'] / 1000)), 'Ari ' if r['who'] == 'ari' else 'Keel', r['text'], where)
 
 
+def inline(t):
+    """Markdown's inline marks on already-escaped text: code, links, bold, italics."""
+    import html as H
+    codes = []
+    t = re.sub(r'`([^`]+)`', lambda m: codes.append(m.group(1)) or f'\x00{len(codes) - 1}\x00', t)
+    t = re.sub(r'\[([^\]]+)\]\((https?://[^)\s]+)\)', lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', t)
+    t = re.sub(r'\*\*(.+?)\*\*|__(.+?)__', lambda m: f'<strong>{m.group(1) or m.group(2)}</strong>', t)
+    t = re.sub(r'(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)|(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)', lambda m: f'<em>{m.group(1) or m.group(2)}</em>', t)
+    return re.sub('\x00(\\d+)\x00', lambda m: f'<code>{codes[int(m.group(1))]}</code>', t)
+
+
+def markdown(src):
+    """Plain Markdown to HTML (headings, paragraphs, lists, quotes, rules, code blocks, inline marks); everything escaped first."""
+    import html as H
+    out, para, items, kind, quote, code = [], [], [], None, [], None
+    def flush():
+        nonlocal para, items, kind, quote
+        if para:
+            out.append('<p>' + inline(' '.join(para)) + '</p>'); para = []
+        if items:
+            out.append(f'<{kind}>' + ''.join(f'<li>{inline(i)}</li>' for i in items) + f'</{kind}>'); items, kind = [], None
+        if quote:
+            out.append('<blockquote>' + markdown('\n'.join(quote)) + '</blockquote>'); quote = []
+    for raw in src.splitlines():
+        if code is not None:
+            if raw.strip().startswith('```'):
+                out.append('<pre><code>' + H.escape('\n'.join(code)) + '</code></pre>'); code = None
+            else:
+                code.append(raw)
+            continue
+        line = raw.rstrip()
+        if line.strip().startswith('```'):
+            flush(); code = []; continue
+        if line.startswith('>'):
+            if para or items: flush()
+            quote.append(line[1:].removeprefix(' ')); continue
+        if quote: flush()
+        esc = H.escape(line.strip(), quote=True)
+        if not esc:
+            flush(); continue
+        if m := re.fullmatch(r'(#{1,6})\s+(.*?)\s*#*', esc):
+            flush(); n = len(m.group(1)); out.append(f'<h{n}>{inline(m.group(2))}</h{n}>'); continue
+        if re.fullmatch(r'(-\s*){3,}|(\*\s*){3,}|(_\s*){3,}', esc):
+            flush(); out.append('<hr>'); continue
+        if m := re.match(r'([-*+]|\d+[.)])\s+(.*)', esc):
+            k = 'ol' if m.group(1)[0].isdigit() else 'ul'
+            if para or (items and kind != k): flush()
+            kind = k; items.append(m.group(2)); continue
+        if items and raw[:1] in ' \t':
+            items[-1] += ' ' + esc; continue
+        if items: flush()
+        para.append(esc)
+    if code is not None:
+        out.append('<pre><code>' + H.escape('\n'.join(code)) + '</code></pre>')
+    flush()
+    return '\n'.join(out)
+
+
+def doc(a):
+    """Private pages: a page only Ari's Seafox can open (it travels to the phone signed, inside the sync; the link's server has only a stub)."""
+    c = db()
+    if a.action == 'list':
+        for r in c.execute('SELECT id, made, title, by, gone FROM docs ORDER BY made DESC'):
+            print(time.strftime('%Y-%m-%d', time.gmtime(r['made'] / 1000)), DOC_LINK + r['id'], r['by'], '(removed)' if r['gone'] else '', r['title'])
+        return
+    dev = device(c)['id']
+    if a.action == 'rm':
+        did = (a.arg or '').removeprefix(DOC_LINK)
+        if not c.execute('SELECT 1 FROM docs WHERE id=?', (did,)).fetchone():
+            sys.exit('no such private page (crownest-tabs doc list)')
+        with c:
+            signed(c, dev, 'doc', {'doc': did, 'gone': True})
+            c.execute('UPDATE docs SET gone=1, html=NULL WHERE id=?', (did,))
+        publish(c)
+        log('doc removed')
+        return print('removed: Seafox deletes its copy at the next sync')
+    if not a.arg or not a.by:
+        sys.exit('usage: crownest-tabs doc publish FILE.md|FILE.html --title T --from SESSION')
+    src = pathlib.Path(a.arg).read_text()
+    page = src if a.arg.endswith(('.html', '.htm')) else markdown(src)
+    title = a.title or next((l.lstrip('#').strip() for l in src.splitlines() if l.startswith('# ')), '') or pathlib.Path(a.arg).stem
+    if not 0 < len(page) <= MAX_DOC:
+        sys.exit(f'the page must be 1 to {MAX_DOC} characters of HTML')
+    did = a.id or secrets.token_hex(16)   # 128 random bits: the link is unguessable, though only Seafox can show it anyway
+    if not re.fullmatch(r'[0-9a-f]{32}', did):
+        sys.exit('--id must be a 32-character id from doc list')
+    with c:
+        signed(c, dev, 'doc', {'doc': did, 'title': title[:300], 'html': page})
+        c.execute('INSERT OR REPLACE INTO docs VALUES(?,?,?,?,?,0)', (did, now(), title[:300], a.by[:40], page))
+    publish(c)
+    log(f'doc published chars={len(page)}')
+    print(DOC_LINK + did)
+    print('Only Seafox on Ari\'s phone opens it (the page arrives at its next sync); elsewhere the link shows a stub. '
+          'Update it in place with --id; remove it with: crownest-tabs doc rm ID')
+
+
 def later_list(a):
     """Tabs Ari closed with "Save for later", newest first (untrusted page text)."""
     rows = db().execute('SELECT rowid, * FROM later ORDER BY t DESC LIMIT ?', (a.n,)).fetchall()
@@ -535,6 +634,12 @@ if __name__ == '__main__':
     S.add_parser('reply').add_argument('text', nargs='+')
     S.add_parser('chat').add_argument('--n', type=int, default=30)
     S.add_parser('later', help='tabs Ari saved for later').add_argument('--n', type=int, default=100)
+    x = S.add_parser('doc', help='private pages only Seafox can open')
+    x.add_argument('action', choices=['publish', 'rm', 'list'])
+    x.add_argument('arg', nargs='?', help='the file to publish, or the id/link to remove')
+    x.add_argument('--title')
+    x.add_argument('--from', dest='by')
+    x.add_argument('--id', help='replace this existing page')
     x = S.add_parser('change')
     x.add_argument('tab')
     x.add_argument('--css')

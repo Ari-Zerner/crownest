@@ -40,8 +40,11 @@ object SeafoxExtension {
                 it.registerBackgroundMessageHandler("seafox_bg", object : MessageHandler {
                     override fun onMessage(message: Any, source: EngineSession?): Any? {
                         val m = message as? JSONObject ?: return null
-                        if (m.optString("op") == "panel") openPanel(app, m.optString("url"))
-                        return null
+                        return when (m.optString("op")) {
+                            "panel" -> { openPanel(app, m.optString("url")); null }
+                            "doc" -> PrivatePages.get(app, m.optString("id")) ?: JSONObject().put("missing", true).also { Trail.get(app).fetchSoon() }
+                            else -> null
+                        }
                     }
                 })
             },

@@ -23,6 +23,11 @@ IDLE = 300
 SCRIPT = """var c=location.hash.slice(1),a=document.getElementById('go');
 if(/^[A-Za-z0-9_-]{22,64}$/.test(c)){a.href='intent://pair?code='+c+'#Intent;scheme=crownest;package=com.arizerner.crownest;end'}
 else{a.remove();document.getElementById('t').textContent='This link is incomplete. Ask Keel for a new one.'}"""
+PRIVATE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>Private page</title>
+<style>body{font:18px/1.5 system-ui,sans-serif;max-width:26em;margin:20vh auto;padding:0 1.2em;text-align:center}</style>
+<p>This private page opens only in Seafox on Ari's phone.</p></html>"""
+
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>Connect Seafox</title>
 <style>body{font:18px/1.5 system-ui,sans-serif;max-width:26em;margin:20vh auto;padding:0 1.2em;text-align:center}
@@ -92,7 +97,11 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         last[0] = time.monotonic()
-        self.out(200, html=PAGE) if self.path == '/pair' else self.out(404)
+        if self.path == '/pair':
+            return self.out(200, html=PAGE)
+        if re.fullmatch(r'/p/[0-9a-f]{32}', self.path):   # a private page's link: the page itself only ever reaches Seafox, inside the sync
+            return self.out(200, html=PRIVATE)
+        self.out(404)
 
     def body(self, limit):
         try:
