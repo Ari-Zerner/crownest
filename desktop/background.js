@@ -175,11 +175,9 @@ async function perform(c) {
   const done = (await get("done")) || [];
   if (done.includes(c.id)) return ack(c.id, true, "already done");
   await put("done", [...done, c.id].slice(-KEEP_DONE));   // first: nothing runs twice
-  try {
-    ack(c.id, true, await run(c));
-  } catch (e) {
-    ack(c.id, false, e.message || String(e));
-  }
+  let ok = true, note;
+  try { note = await run(c); } catch (e) { ok = false; note = e.message || String(e); }
+  await ack(c.id, ok, note);   // awaited: acks are a read-modify-write of storage
 }
 
 async function run(c) {
@@ -345,7 +343,12 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
     case "private":
       if (tab && /^[0-9a-f]{32}$/.test(msg.id)) await browser.tabs.update(tab.id, { url: PAGE + "#" + msg.id });
       return null;
-    case "panel": if (tab) browser.sidebarAction.open().catch(() => {}); return null;
+    case "panel":   // the Keel button: Firefox may not count a page's click as the user's, so fall back to a badge on the sail
+      if (tab) browser.sidebarAction.open().catch(() => {
+        browser.browserAction.setBadgeText({ text: "•", tabId: tab.id });
+        browser.browserAction.setTitle({ title: "Open the Keel panel to ask for a change to this app", tabId: tab.id });
+      });
+      return null;
     case "loaded": {
       if (!tab || sender.frameId !== 0) return { kept: 0 };
       const list = ((await get("sticky")) || {})[new URL(sender.url).host] || [];
