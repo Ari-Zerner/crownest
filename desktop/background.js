@@ -109,7 +109,7 @@ async function round() {
   const acks = (await get("acks")) || [];
   const keep = await laterKeep();
   const keepNow = keep.join(",");
-  const body = { v: 1, can: ["doc", "desktop"], visits, acks };
+  const body = { v: 1, can: ["doc", "desktop", "seafoxlink"], visits, acks };
   if (tabsNow !== sentTabs) body.tabs = tabs, body.groups = [];
   if (out.length) body.pages = out;
   if (said.length) body.said = said;

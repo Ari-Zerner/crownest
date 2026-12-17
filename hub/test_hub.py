@@ -246,6 +246,7 @@ try:
     link = cli('doc', 'publish', str(R / 'portrait.md'), '--from', 'general').splitlines()[0]
     did = link.rsplit('/', 1)[1]
     assert re.fullmatch(r'[0-9a-f]{32}', did), link
+    assert link.startswith('https://crownest.arizerner.com/p/'), link   # this Seafox doesn't know seafox.arizerner.com links yet
     dc = [x for x in A.sync({})[1]['commands'] if x['do'] == 'doc'][0]
     key.public_key().verify(base64.b64decode(dc['sig']), dc['payload'].encode(), ec.ECDSA(hashes.SHA256()))
     dp = json.loads(dc['payload'])
@@ -259,6 +260,15 @@ try:
     assert gone and gone[0]['gone'] is True and 'html' not in gone[0]
     assert '(removed)' in cli('doc', 'list')
     assert not sqlite3.connect(R / 'private' / 'trail.db').execute("SELECT 1 FROM commands WHERE body LIKE '%kind%'").fetchall()
+    A.sync({'acks': [{'id': x['id'], 'ok': True} for x in A.sync({})[1]['commands']]})
+    cli('ingest')
+    # A Seafox that knows seafox.arizerner.com/p/ links gets those (Ari: "URL should be seafox not crownest").
+    A.sync({'can': ['doc', 'seafoxlink']})
+    cli('ingest')
+    link = cli('doc', 'publish', str(R / 'portrait.md'), '--from', 'general').splitlines()[0]
+    assert link.startswith('https://seafox.arizerner.com/p/'), link
+    assert link in cli('doc', 'list')
+    cli('doc', 'rm', link)
     A.sync({'acks': [{'id': x['id'], 'ok': True} for x in A.sync({})[1]['commands']]})
     cli('ingest')
 

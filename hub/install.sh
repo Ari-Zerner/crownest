@@ -1,11 +1,14 @@
 #!/bin/bash
 # Install or update CrowNest's hub (ops runs it after review; browser owns the code). Safe to re-run.
-#   hub/install.sh crownest.arizerner.com        (the DNS record must exist first)
+#   hub/install.sh crownest.arizerner.com [seafox.arizerner.com]   (the DNS records must exist first)
+#   The second host serves only private-page links, /p/<32 hex> (a stub; Seafox shows the page): Ari #general 7835,
+#   "URL should be seafox not crownest". crownest's /p/ links keep working.
 # - unprivileged user crownest-web; code in /opt/crownest-web (root-owned); CLI /root/bin/crownest-tabs
 # - /var/lib/crownest-trail: pub/ (root writes, web reads), spool/ (web writes, root empties), private/ (root only: the trail)
 # - socket-activated on 127.0.0.1:8799, exits after 5 min idle; crownest-tabs-ingest.path (root) empties the spool
 set -euo pipefail
-HOST=${1:?usage: install.sh <hostname>}
+HOST=${1:?usage: install.sh <hostname> [private-pages hostname]}
+PAGES=${2:-seafox.arizerner.com}
 SRC=$(cd "$(dirname "$0")" && pwd)
 ST=/var/lib/crownest-trail
 U=crownest-web
@@ -92,6 +95,20 @@ $HOST {
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8799
 }
+
+$PAGES {
+	header Strict-Transport-Security "max-age=31536000"
+	@page {
+		method GET HEAD
+		path_regexp ^/p/[0-9a-f]{32}$
+	}
+	handle @page {
+		reverse_proxy 127.0.0.1:8799
+	}
+	handle {
+		respond 404
+	}
+}
 CADDY
 caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1 ||
   { echo "Caddy config is invalid; check /etc/caddy/conf.d/crownest.caddy" >&2; exit 1; }
@@ -101,4 +118,4 @@ systemctl daemon-reload
 systemctl enable --now crownest-web.socket crownest-tabs-ingest.path
 systemctl stop crownest-web.service 2>/dev/null || true
 systemctl reload caddy
-echo "CrowNest hub installed at https://$HOST"
+echo "CrowNest hub installed at https://$HOST (private-page links also at https://$PAGES/p/)"

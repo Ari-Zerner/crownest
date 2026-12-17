@@ -8,7 +8,7 @@ import org.json.JSONObject
  * Private pages: pages Keel writes for Ari (a portrait, a report) that live only on this phone, never on a public server
  * (Ari, #general, 2026-12-17: "I want this as a page in my browser rather than a message in chat, but not on the public
  * internet. Please work with @browser to make links only Seafox can open"). Each arrives signed by the box inside the sync
- * ([PageCommand]); its link, https://crownest.arizerner.com/p/ID, shows elsewhere only a stub, and here the page itself
+ * ([PageCommand]); its link, https://seafox.arizerner.com/p/ID (or the older crownest.arizerner.com/p/ID), shows elsewhere only a stub, and here the page itself
  * (extension/page.html).
  */
 object PrivatePages {

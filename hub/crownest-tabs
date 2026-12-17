@@ -137,7 +137,13 @@ MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
 MAX_SAID, MAX_REPLY = 20, 4000
 MAX_LATER = 50
 MAX_DOC = 400_000
-DOC_LINK = 'https://crownest.arizerner.com/p/'
+DOC_LINK = 'https://seafox.arizerner.com/p/'   # Ari #general 7835: "URL should be seafox not crownest"
+OLD_DOC_LINK = 'https://crownest.arizerner.com/p/'   # still opens in every Seafox; given out while one doesn't know the seafox host yet
+
+
+def doc_link(c):
+    devs = [(r['can'] or '').split() for r in c.execute('SELECT can FROM devices') if 'doc' in (r['can'] or '').split()]
+    return DOC_LINK if devs and all('seafoxlink' in d for d in devs) else OLD_DOC_LINK
 CHANGE_KEY = os.environ.get('CROWNEST_CHANGE_KEY', '/root/.config/crownest/command-key.pem')   # signs page changes; the phone holds the public half (trail/PageCommand.kt)
 MAX_CODE = 200_000
 USAGE_DAYS = 180   # raw records kept this long, then daily totals
@@ -569,14 +575,14 @@ def doc(a):
     c = db()
     if a.action == 'list':
         for r in c.execute('SELECT id, made, title, by, gone FROM docs ORDER BY made DESC'):
-            print(time.strftime('%Y-%m-%d', time.gmtime(r['made'] / 1000)), DOC_LINK + r['id'], r['by'], '(removed)' if r['gone'] else '', r['title'])
+            print(time.strftime('%Y-%m-%d', time.gmtime(r['made'] / 1000)), doc_link(c) + r['id'], r['by'], '(removed)' if r['gone'] else '', r['title'])
         return
     # Every Seafox Ari has that can show private pages gets it (the phone, the Mac); an older one would reject it and lose it.
     devs = [r['id'] for r in c.execute('SELECT id, can FROM devices') if 'doc' in (r['can'] or '').split()]
     if not devs:
         sys.exit("Ari's Seafox can't take private pages yet: wait for its update (it reports this at its next sync), then publish")
     if a.action == 'rm':
-        did = (a.arg or '').removeprefix(DOC_LINK)
+        did = (a.arg or '').removeprefix(DOC_LINK).removeprefix(OLD_DOC_LINK)
         if not c.execute('SELECT 1 FROM docs WHERE id=?', (did,)).fetchone():
             sys.exit('no such private page (crownest-tabs doc list)')
         with c:
@@ -603,7 +609,7 @@ def doc(a):
         c.execute('INSERT OR REPLACE INTO docs VALUES(?,?,?,?,?,0)', (did, now(), title[:300], a.by[:40], page))
     publish(c)
     log(f'doc published chars={len(page)}')
-    print(DOC_LINK + did)
+    print(doc_link(c) + did)
     print('Only Seafox on Ari\'s phone opens it (the page arrives at its next sync); elsewhere the link shows a stub. '
           'Update it in place with --id; remove it with: crownest-tabs doc rm ID')
 

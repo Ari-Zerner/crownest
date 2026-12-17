@@ -5,6 +5,6 @@
 #   seafox-page publish FILE --id ID --from SESSION                    replaces that page in place (same link)
 #   seafox-page list | seafox-page rm ID_OR_LINK
 # The page goes to Ari's paired phone signed by the box, inside Seafox's sync, and is stored there; the link's server
-# (crownest.arizerner.com/p/ID) shows anyone else only a stub. Owner: @browser (/root/projects/browser/hub).
+# (seafox.arizerner.com/p/ID; older ones crownest.arizerner.com/p/ID) shows anyone else only a stub. Owner: @browser (/root/projects/browser/hub).
 case "$1" in ""|-h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0;; esac
 exec crownest-tabs doc "$@"
