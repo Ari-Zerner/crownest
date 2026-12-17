@@ -55,6 +55,8 @@ def db():
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
+    if 'can' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
+        c.execute('ALTER TABLE devices ADD COLUMN can TEXT')   # what the phone's Seafox can take, e.g. "doc" (an older one rejects it)
     return c
 
 
@@ -152,6 +154,8 @@ def store_sync(c, m):
     app = d.get('app')
     if isinstance(app, dict) and isinstance(app.get('code'), int) and app.get('compiled') in COMPILED:
         c.execute('UPDATE devices SET app=? WHERE id=?', (f"{app['code']} {app['compiled']}", dev))
+    if isinstance(d.get('can'), list):
+        c.execute('UPDATE devices SET can=? WHERE id=?', (' '.join(sorted({w for w in d['can'] if isinstance(w, str) and re.fullmatch(r'[a-z]{1,20}', w)})), dev))
     counts = []
     if isinstance(d.get('tabs'), list):
         c.execute('DELETE FROM tabs WHERE device=?', (dev,))
@@ -260,7 +264,7 @@ def ingest(a):
 
 
 def device(c):
-    return c.execute('SELECT id FROM devices ORDER BY last DESC, paired DESC').fetchone() or sys.exit('no phone is paired (crownest-tabs pair)')
+    return c.execute('SELECT id, can FROM devices ORDER BY last DESC, paired DESC').fetchone() or sys.exit('no phone is paired (crownest-tabs pair)')
 
 
 def pair(a):
@@ -559,7 +563,10 @@ def doc(a):
         for r in c.execute('SELECT id, made, title, by, gone FROM docs ORDER BY made DESC'):
             print(time.strftime('%Y-%m-%d', time.gmtime(r['made'] / 1000)), DOC_LINK + r['id'], r['by'], '(removed)' if r['gone'] else '', r['title'])
         return
-    dev = device(c)['id']
+    d = device(c)
+    dev = d['id']
+    if 'doc' not in (d['can'] or '').split():   # an older Seafox would reject the page, and it would be lost
+        sys.exit("Ari's Seafox can't take private pages yet: wait for its update (it reports this at its next sync), then publish")
     if a.action == 'rm':
         did = (a.arg or '').removeprefix(DOC_LINK)
         if not c.execute('SELECT 1 FROM docs WHERE id=?', (did,)).fetchone():

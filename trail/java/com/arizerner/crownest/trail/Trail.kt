@@ -282,6 +282,7 @@ class Trail private constructor(private val context: Context) {
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
+        body.put("can", JSONArray().put("doc"))   // the box sends private pages only to a Seafox that can show them
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)

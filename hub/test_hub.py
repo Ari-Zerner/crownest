@@ -237,6 +237,9 @@ try:
 
     # Private pages: signed to the phone inside the sync; the link's server shows only a stub.
     (R / 'portrait.md').write_text('# Secret portrait\n\nAri is **kind** <b>raw</b>.\n')
+    cli('doc', 'publish', str(R / 'portrait.md'), '--from', 'general', ok=False)   # this phone hasn't said it can take them
+    A.sync({'can': ['doc', 'BAD!']})
+    cli('ingest')
     link = cli('doc', 'publish', str(R / 'portrait.md'), '--from', 'general').splitlines()[0]
     did = link.rsplit('/', 1)[1]
     assert re.fullmatch(r'[0-9a-f]{32}', did), link
