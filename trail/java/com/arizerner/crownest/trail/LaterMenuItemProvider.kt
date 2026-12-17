@@ -82,6 +82,14 @@ class LaterMenuItemProvider(
         private const val FOLDER = "Later"
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)   // outlives the menu
 
+        /** The addresses now in the Later folder (Ari reads and removes them there), or null if it can't be read. */
+        suspend fun saved(c: Context): List<String>? = runCatching {
+            val books = c.components.core.bookmarksStorage
+            val mobile = books.getTree(BookmarkRoot.Mobile.id).getOrThrow()
+            val folder = mobile?.children?.firstOrNull { it.type == BookmarkNodeType.FOLDER && it.title == FOLDER }?.guid ?: return@runCatching emptyList()
+            books.getTree(folder).getOrThrow()?.children.orEmpty().mapNotNull { it.url }
+        }.getOrNull()
+
         /** Adds [url] to the Later folder under Mobile bookmarks, making the folder the first time; once per address. */
         private suspend fun save(c: Context, url: String, title: String) {
             val books = c.components.core.bookmarksStorage

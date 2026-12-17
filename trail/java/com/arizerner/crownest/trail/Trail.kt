@@ -284,6 +284,11 @@ class Trail private constructor(private val context: Context) {
         if (said.length() > 0) body.put("said", said)
         val later = runCatching { JSONArray(laterFile.readText()) }.getOrDefault(JSONArray())
         if (later.length() > 0) body.put("later", later)
+        // What's still in Bookmarks > Later, so Keel's list drops what Ari has read and removed. Hashes only: the folder may
+        // hold pages Keel was never given (off-history tabs, bookmarks Ari moved there), and a hash reveals none of them.
+        val keep = LaterMenuItemProvider.saved(context)?.map { sha(TrailRules.share(it, false) ?: it) }?.sorted()   // as Keel got it
+        val keepNow = keep?.joinToString(",")
+        if (keep != null && keepNow != prefs.getString("later_keep", null)) body.put("later_keep", JSONArray(keep))
         val pending = if (pages.length() > 0) emptyList() else runCatching { usageFile.readLines() }.getOrDefault(emptyList())
         var used = 0
         val usage = pending.takeWhile { used += it.length; used < MAX_USAGE_CHARS }
@@ -294,6 +299,7 @@ class Trail private constructor(private val context: Context) {
             val now = JSONArray(saidFile.readText())
             saidFile.writeText(JSONArray().apply { for (i in said.length() until now.length()) put(now.get(i)) }.toString())
         }
+        if (reply != null && keep != null) prefs.edit().putString("later_keep", keepNow).apply()
         if (reply != null && later.length() > 0) runCatching {
             synchronized(laterFile) {
                 val now = JSONArray(laterFile.readText())
@@ -532,4 +538,8 @@ class Trail private constructor(private val context: Context) {
 
         fun get(context: Context): Trail = instance ?: synchronized(this) { instance ?: Trail(context.applicationContext).also { instance = it } }
     }
+
+private fun sha(s: String): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
 }

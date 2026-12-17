@@ -221,12 +221,25 @@ try:
     cli('ingest')
     out = cli('later')
     assert 'Long read' in out and 'c.example/long-read' in out and 'javascript' not in out, out
+    assert 'untrusted' in out
+    A.sync({'later_keep': []})   # Ari removed it from the folder, but it was saved under 10 minutes ago: kept
+    cli('ingest')
+    assert 'Long read' in cli('later')
+    A.sync({'later': [{'t': clock[0] - 11 * 60_000, 'url': 'https://d.example/old', 'title': 'Old read'}]})
+    A.sync({'later_keep': [hashlib.sha256(b'https://d.example/old').hexdigest()]})   # still in the folder: kept; the new one is in its grace
+    cli('ingest')
+    out = cli('later')
+    assert 'Old read' in out and 'Long read' in out, out
+    A.sync({'later_keep': []})   # Ari removed both: the old one goes
+    cli('ingest')
+    out = cli('later')
+    assert 'Old read' not in out and 'Long read' in out, out
 
     cli('unpair', A.id[:8])
     assert A.sync({})[0] == 401
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()
-    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', first, late))
+    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', first, late))
     print('hub tests passed')
 finally:
     srv.terminate()
