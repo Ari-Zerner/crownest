@@ -1,4 +1,4 @@
-import com.arizerner.crownest.trail.ShortcutRules
+import com.arizerner.seafox.trail.ShortcutRules
 
 fun eq(got: Any?, want: Any?) = check(got == want) { "got $got, wanted $want" }
 

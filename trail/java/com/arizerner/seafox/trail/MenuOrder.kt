@@ -1,4 +1,4 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 /**
  * Ari's own order for the menu's tools (Ari, #browser 7565: "please give me a way to reorder/hide menu options"): each item is

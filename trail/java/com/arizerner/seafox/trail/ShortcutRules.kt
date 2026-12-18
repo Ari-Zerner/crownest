@@ -1,4 +1,4 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 import java.net.URLEncoder
 

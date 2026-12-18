@@ -2,7 +2,8 @@
 // extension isn't allowed in them, and every tab is checked for incognito too.
 "use strict";
 
-const HOST = "crownest.arizerner.com";
+const HOST = "seafox.arizerner.com";   // Keel's hub; crownest.arizerner.com is its old name
+const OLD_HOST = "crownest.arizerner.com";
 const MAX_URL = 4000;
 const SECRET = /token|secret|passw|signature|credential|saml|jwt|sess|api_?key|(^|[_.-])(pwd|auth|otp|code|key|sig|sid|ticket|reset|magic|nonce|state|assertion|hash)([_.-]|$)/i;
 
@@ -10,7 +11,7 @@ const SECRET = /token|secret|passw|signature|credential|saml|jwt|sess|api_?key|(
 function share(url, incognito) {
   if (incognito || typeof url !== "string" || url.length > MAX_URL) return null;
   const m = /^(https?):\/\/([^/?#]*)/i.exec(url);
-  if (!m || !m[2] || m[2].includes("@") || m[2].toLowerCase() === HOST) return null;
+  if (!m || !m[2] || m[2].includes("@") || m[2].toLowerCase() === HOST || m[2].toLowerCase() === OLD_HOST) return null;
   const frag = url.includes("#") ? url.slice(url.indexOf("#") + 1) : "";
   const noFrag = url.split("#")[0];
   const base = noFrag.split("?")[0];

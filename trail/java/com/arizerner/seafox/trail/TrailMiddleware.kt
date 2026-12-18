@@ -1,4 +1,4 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 import android.content.Context
 import mozilla.components.browser.state.action.BrowserAction

@@ -1,4 +1,4 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 import android.os.Bundle
 import android.text.InputType

@@ -1,8 +1,9 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 /** What may leave the phone. Plain Kotlin, so CI tests it (trail/test/RulesTest.kt) before every build. */
 object TrailRules {
-    const val HOST = "crownest.arizerner.com"
+    const val HOST = "seafox.arizerner.com"   // Keel's hub (Ari, #browser 2026-12-18: "Make sure crownest is replaced with seafox everywhere")
+    const val OLD_HOST = "crownest.arizerner.com"   // the same hub, its earlier name
     private const val MAX_URL = 4000
     private val CODE = Regex("[A-Za-z0-9_-]{22,64}")
     private val SECRET =
@@ -22,7 +23,7 @@ object TrailRules {
                 else -> return null
             }
         val host = rest.takeWhile { it !in "/?#" }
-        if (host.isEmpty() || '@' in host || host.equals(HOST, ignoreCase = true)) return null
+        if (host.isEmpty() || '@' in host || host.equals(HOST, ignoreCase = true) || host.equals(OLD_HOST, ignoreCase = true)) return null
         return scrub(url)
     }
 
@@ -37,12 +38,12 @@ object TrailRules {
         return base + query + tail
     }
 
-    /** The pairing code in https://crownest.arizerner.com/pair#CODE or crownest://pair?code=CODE. */
+    /** The pairing code in https://seafox.arizerner.com/pair#CODE (or the old crownest host) or seafox://pair?code=CODE (older: crownest://pair?code=CODE). */
     fun pairingCode(url: String): String? {
         val code =
             when {
-                url.startsWith("https://$HOST/pair#") -> url.substringAfter('#')
-                url.startsWith("crownest://pair?code=") -> url.substringAfter("code=")
+                url.startsWith("https://$HOST/pair#") || url.startsWith("https://$OLD_HOST/pair#") -> url.substringAfter('#')
+                url.startsWith("seafox://pair?code=") || url.startsWith("crownest://pair?code=") -> url.substringAfter("code=")
                 else -> return null
             }
         return code.takeIf { CODE.matches(it) }

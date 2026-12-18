@@ -347,7 +347,7 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
     case "settings": if (!fromUs) return null; if ("on" in msg) await put("on", !!msg.on); return { paired: !!(await get("paired")), on: !!(await get("on")), device: await get("device"), shortcuts: ((await get("shortcuts")) || {}).text || "" };
     case "unpair": if (fromUs) { await put("paired", false); await put("device", ""); } return null;
     // Content scripts (top frame of a normal tab)
-    case "pair": return tab && !tab.incognito && sender.url.startsWith(BOX + "/pair") ? pair(String(msg.code)) : false;
+    case "pair": return tab && !tab.incognito && (sender.url.startsWith(BOX + "/pair") || sender.url.startsWith("https://" + OLD_HOST + "/pair")) ? pair(String(msg.code)) : false;
     case "private":
       if (tab && /^[0-9a-f]{32}$/.test(msg.id)) await browser.tabs.update(tab.id, { url: PAGE + "#" + msg.id });
       return null;

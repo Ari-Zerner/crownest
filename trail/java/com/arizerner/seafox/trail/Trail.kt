@@ -1,4 +1,4 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 import android.content.Context
 import android.content.Intent
@@ -282,7 +282,7 @@ class Trail private constructor(private val context: Context) {
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
-        body.put("can", JSONArray().put("doc").put("seafoxlink"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links
+        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)

@@ -4,7 +4,7 @@
 
 const NOT_APPS = /^(auth|url|s|download|hooks|ccupload|box|feedback|login|agent)\.arizerner\.com$/;   // keep in step with extension/content.js
 const PRIVATE = (location.host === "seafox.arizerner.com" || location.host === "crownest.arizerner.com") && /^\/p\/([0-9a-f]{32})$/.exec(location.pathname);
-const PAIR = location.host === "crownest.arizerner.com" && location.pathname === "/pair" && /^#[A-Za-z0-9_-]{22,64}$/.test(location.hash);
+const PAIR = (location.host === "seafox.arizerner.com" || location.host === "crownest.arizerner.com") && location.pathname === "/pair" && /^#[A-Za-z0-9_-]{22,64}$/.test(location.hash);
 
 function bar(text, sticky, fade) {
   const old = document.getElementById("seafox-keel-bar");

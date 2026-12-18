@@ -1,6 +1,6 @@
-import com.arizerner.crownest.trail.MenuOrder
-import com.arizerner.crownest.trail.MenuOrder.Entry
-import com.arizerner.crownest.trail.MenuOrder.Place
+import com.arizerner.seafox.trail.MenuOrder
+import com.arizerner.seafox.trail.MenuOrder.Entry
+import com.arizerner.seafox.trail.MenuOrder.Place
 
 fun eq(a: Any?, b: Any?) = check(a == b) { "expected $b, got $a" }
 

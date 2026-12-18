@@ -1,4 +1,4 @@
-// A private page (com.arizerner.crownest.trail.PrivatePages): shown from the copy on this phone. If it hasn't arrived yet,
+// A private page (com.arizerner.seafox.trail.PrivatePages): shown from the copy on this phone. If it hasn't arrived yet,
 // Seafox fetches it from Keel and this keeps asking for a minute.
 "use strict";
 

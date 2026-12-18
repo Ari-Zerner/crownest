@@ -1,4 +1,4 @@
-import com.arizerner.crownest.trail.TrailRules
+import com.arizerner.seafox.trail.TrailRules
 
 fun same(got: Any?, want: Any?) = check(got == want) { "got $got, wanted $want" }
 
@@ -10,7 +10,7 @@ fun main() {
         same(r.share(u, private = false), u)
     }
     for (u in listOf("about:home", "file:///sdcard/a.pdf", "moz-extension://x/y", "javascript:alert(1)", "data:text/html,hi", "content://x", "",
-        "https://", "https://me:pw@example.com/", "https://crownest.arizerner.com/pair#abc", "https://e.com/" + "x".repeat(5000))) same(r.share(u, false), null)
+        "https://", "https://me:pw@example.com/", "https://crownest.arizerner.com/pair#abc", "https://seafox.arizerner.com/p/abc", "https://e.com/" + "x".repeat(5000))) same(r.share(u, false), null)
     same(r.share("https://e.com/cb?code=123&state=9&page=2#access_token=zzz", false), "https://e.com/cb?page=2")
     same(r.share("https://e.com/reset?Token=abc", false), "https://e.com/reset")
     same(r.share("https://e.com/s?q=cats&hl=en#results", false), "https://e.com/s?q=cats&hl=en#results")
@@ -19,6 +19,8 @@ fun main() {
     same(r.share("https://e.com/?zipcode=94704&author=b&keywords=c&side=d", false), "https://e.com/?zipcode=94704&author=b&keywords=c&side=d")
     val code = "A".repeat(32)
     same(r.pairingCode("https://crownest.arizerner.com/pair#$code"), code)
+    same(r.pairingCode("seafox://pair?code=$code"), code)
+    same(r.pairingCode("https://seafox.arizerner.com/pair#$code"), code)
     same(r.pairingCode("crownest://pair?code=$code"), code)
     for (u in listOf("https://evil.com/pair#$code", "https://crownest.arizerner.com/pair", "https://crownest.arizerner.com/pair#short", "http://crownest.arizerner.com/pair#$code")) same(r.pairingCode(u), null)
     println("trail rules: ok")

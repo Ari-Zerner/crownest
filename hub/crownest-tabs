@@ -139,13 +139,18 @@ MAX_SAID, MAX_REPLY = 20, 4000
 MAX_LATER = 50
 MAX_DOC = 400_000
 MAX_SHORTCUTS = 20_000
-DOC_LINK = 'https://seafox.arizerner.com/p/'   # Ari #general 7835: "URL should be seafox not crownest"
-OLD_DOC_LINK = 'https://crownest.arizerner.com/p/'   # still opens in every Seafox; given out while one doesn't know the seafox host yet
+DOC_LINK = 'seafox://p/'   # Ari #browser 2026-12-18: "private links should look more like seafox:// than seafox.arizerner.com/"
+WEB_DOC_LINK = 'https://seafox.arizerner.com/p/'   # Ari #general 7835: "URL should be seafox not crownest"
+OLD_DOC_LINK = 'https://crownest.arizerner.com/p/'   # still opens in every Seafox
+DOC_LINKS = (DOC_LINK, WEB_DOC_LINK, OLD_DOC_LINK)
 
 
 def doc_link(c):
-    devs = [(r['can'] or '').split() for r in c.execute('SELECT can FROM devices') if 'doc' in (r['can'] or '').split()]
-    return DOC_LINK if devs and all('seafoxlink' in d for d in devs) else OLD_DOC_LINK
+    """The newest link form every phone Seafox that takes private pages can open (the Mac opens the https forms)."""
+    devs = [w for w in ((r['can'] or '').split() for r in c.execute('SELECT can FROM devices')) if 'doc' in w and 'desktop' not in w]
+    if devs and all('seafoxscheme' in d for d in devs):
+        return DOC_LINK
+    return WEB_DOC_LINK if devs and all('seafoxlink' in d for d in devs) else OLD_DOC_LINK
 CHANGE_KEY = os.environ.get('CROWNEST_CHANGE_KEY', '/root/.config/crownest/command-key.pem')   # signs page changes; the phone holds the public half (trail/PageCommand.kt)
 MAX_CODE = 200_000
 USAGE_DAYS = 180   # raw records kept this long, then daily totals
@@ -607,7 +612,9 @@ def doc(a):
     if not devs:
         sys.exit("Ari's Seafox can't take private pages yet: wait for its update (it reports this at its next sync), then publish")
     if a.action == 'rm':
-        did = (a.arg or '').removeprefix(DOC_LINK).removeprefix(OLD_DOC_LINK)
+        did = a.arg or ''
+        for pre in DOC_LINKS:
+            did = did.removeprefix(pre)
         if not c.execute('SELECT 1 FROM docs WHERE id=?', (did,)).fetchone():
             sys.exit('no such private page (crownest-tabs doc list)')
         with c:

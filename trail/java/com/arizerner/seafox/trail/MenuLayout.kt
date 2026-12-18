@@ -1,9 +1,9 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 import android.content.Context
 import org.mozilla.fenix.components.menu.configuration.FenixMenuItem
-import com.arizerner.crownest.trail.MenuOrder.Entry
-import com.arizerner.crownest.trail.MenuOrder.Place
+import com.arizerner.seafox.trail.MenuOrder.Entry
+import com.arizerner.seafox.trail.MenuOrder.Place
 
 /** Applies Ari's order ([MenuOrder]) to the menu's tools; edited in Settings → Menu items ([MenuLayoutActivity]). */
 object MenuLayout {

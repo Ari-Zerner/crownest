@@ -21,12 +21,14 @@ MAX_BODY, MAX_PAIR, SKEW_MS = 1_000_000, 2_000, 300_000
 MAX_SPOOL_FILES, MAX_SPOOL_BYTES = 500, 50_000_000
 IDLE = 300
 SCRIPT = """var c=location.hash.slice(1),a=document.getElementById('go');
-if(/^[A-Za-z0-9_-]{22,64}$/.test(c)){a.href='intent://pair?code='+c+'#Intent;scheme=crownest;package=com.arizerner.crownest;end'}
+if(/^[A-Za-z0-9_-]{22,64}$/.test(c)){a.href='intent://pair?code='+c+'#Intent;scheme=seafox;package=com.arizerner.crownest;end'}
 else{a.remove();document.getElementById('t').textContent='This link is incomplete. Ask Keel for a new one.'}"""
 PRIVATE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>Private page</title>
-<style>body{font:18px/1.5 system-ui,sans-serif;max-width:26em;margin:20vh auto;padding:0 1.2em;text-align:center}</style>
-<p>This private page opens only in Seafox on Ari's phone.</p></html>"""
+<style>body{font:18px/1.5 system-ui,sans-serif;max-width:26em;margin:20vh auto;padding:0 1.2em;text-align:center}
+a{display:inline-block;background:#590896;color:#fff;text-decoration:none;padding:.8em 1.4em;border-radius:2em;font-weight:600}</style>
+<p>This private page opens only in Seafox on Ari's phone.</p>
+<p><a href="intent://p/ID#Intent;scheme=seafox;package=com.arizerner.crownest;end">Open in Seafox</a></p></html>"""
 
 PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>Connect Seafox</title>
@@ -100,7 +102,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == '/pair':
             return self.out(200, html=PAGE)
         if re.fullmatch(r'/p/[0-9a-f]{32}', self.path):   # a private page's link: the page itself only ever reaches Seafox, inside the sync
-            return self.out(200, html=PRIVATE)
+            return self.out(200, html=PRIVATE.replace('ID', self.path[3:]))   # the id is 32 hex characters (checked above)
         self.out(404)
 
     def body(self, limit):

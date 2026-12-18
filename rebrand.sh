@@ -71,16 +71,16 @@ for d in fox_ai_on_state fox_exclamation_alert fox_expressive_face_tail expressi
   cp "$K/branding/out/main/res/drawable/ic_firefox.xml" "$F/src/main/res/drawable/$d.xml"
 done
 # Keel: tabs and browsing trail (trail/). One line in the tab store, one activity, one settings switch; the rest is our own package.
-mkdir -p $F/src/main/java/com/arizerner/crownest
-cp -r "$K/trail/java/com/arizerner/crownest/trail" $F/src/main/java/com/arizerner/crownest/
+mkdir -p $F/src/main/java/com/arizerner/seafox
+cp -r "$K/trail/java/com/arizerner/seafox/trail" $F/src/main/java/com/arizerner/seafox/
 cp "$K/trail/res/values/keel_strings.xml" $F/src/main/res/values/
 # Seafox's built-in extension (extension/): PDF text view, pages shown to Keel and Keel's changes to them.
 mkdir -p $F/src/main/assets/extensions
 cp -r "$K/extension" $F/src/main/assets/extensions/seafox
 rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                WebCompatFeature.install(it)
 ' '                WebCompatFeature.install(it)
-                com.arizerner.crownest.trail.SeafoxExtension.install(it, context)
-                com.arizerner.crownest.trail.MenuLayout.init(context)
+                com.arizerner.seafox.trail.SeafoxExtension.install(it, context)
+                com.arizerner.seafox.trail.MenuLayout.init(context)
 '
 # Menu items (Ari, #browser 7565: reorder/hide): the tools section follows Ari's order (trail/MenuLayout.kt). Firefox's own
 # section customizing (long-press the menu) is switched on too.
@@ -91,7 +91,7 @@ rep $MC/configuration/BrowserMenuConfiguration.kt '                    id = TOOL
                         listOf(' '                    id = TOOLS_GROUP_ID,
                     presentationMode = Row,
                     items =
-                        com.arizerner.crownest.trail.MenuLayout.tools(listOf('
+                        com.arizerner.seafox.trail.MenuLayout.tools(listOf('
 rep $MC/configuration/BrowserMenuConfiguration.kt '                            Bookmark,
                             FindInPage,
 ' '                            Bookmark,
@@ -110,10 +110,10 @@ rep $F/src/main/java/org/mozilla/fenix/utils/Settings.kt 'getPreferenceKey(R.str
             default = { true },'
 rep $F/src/main/java/org/mozilla/fenix/components/Core.kt '                PictureInPictureMiddleware(),
             )' '                PictureInPictureMiddleware(),
-                com.arizerner.crownest.trail.TrailMiddleware(context),
+                com.arizerner.seafox.trail.TrailMiddleware(context),
             )'
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
-            android:name="com.arizerner.crownest.trail.PairActivity"
+            android:name="com.arizerner.seafox.trail.PairActivity"
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTop"
@@ -123,6 +123,19 @@ rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="crownest" android:host="pair" />
+                <data android:scheme="seafox" android:host="pair" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="com.arizerner.seafox.trail.PrivatePageActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AppCompat.DayNight">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="seafox" android:host="p" />
             </intent-filter>
         </activity>
     </application>'
@@ -148,27 +161,27 @@ rep $G '                def versionCodeOverride = Config.generateFennecVersionCo
 rep $F/src/main/java/org/mozilla/fenix/components/GleanHelper.kt '                ConceptFetchHttpUploader(
                     lazy(LazyThreadSafetyMode.NONE) { client },
                     supportsOhttp = true,
-                ),' '                com.arizerner.crownest.trail.UsageUploader(applicationContext),'
-rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt '            initializeGlean(this, logger, components.settings.isTelemetryEnabled, components.core.client)' '            initializeGlean(this, logger, com.arizerner.crownest.trail.Trail.get(this).usageOn(), components.core.client)'
+                ),' '                com.arizerner.seafox.trail.UsageUploader(applicationContext),'
+rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt '            initializeGlean(this, logger, components.settings.isTelemetryEnabled, components.core.client)' '            initializeGlean(this, logger, com.arizerner.seafox.trail.Trail.get(this).usageOn(), components.core.client)'
 # Off-history tabs (Ari, #browser 6821/6823; trail/QuietTabs.kt): normal logins, nothing saved to history, autofill, the home
 # page, Recently closed or Keel. A switch in the menu's More list, a "Off-history tab" home-screen shortcut, a mark in the tabs list.
 MC=$F/src/main/java/org/mozilla/fenix/components/menu
 rep $MC/configuration/FenixMenuItem.kt '    data object MoveToNormalTabs : FenixMenuItem
 ' '    data object MoveToNormalTabs : FenixMenuItem
 
-    /** Seafox: keep the current tab out of history (com.arizerner.crownest.trail.QuietTabs). */
+    /** Seafox: keep the current tab out of history (com.arizerner.seafox.trail.QuietTabs). */
     data object KeelQuietTab : FenixMenuItem
 
-    /** Seafox: follow this site in the reader app (com.arizerner.crownest.trail.ReaderMenuItemProvider). */
+    /** Seafox: follow this site in the reader app (com.arizerner.seafox.trail.ReaderMenuItemProvider). */
     data object KeelReader : FenixMenuItem
 
-    /** Seafox: ask Keel about this page (com.arizerner.crownest.trail.PageMenuItemProvider). */
+    /** Seafox: ask Keel about this page (com.arizerner.seafox.trail.PageMenuItemProvider). */
     data object KeelAsk : FenixMenuItem
 
-    /** Seafox: a PDF as plain text (com.arizerner.crownest.trail.PageMenuItemProvider). */
+    /** Seafox: a PDF as plain text (com.arizerner.seafox.trail.PageMenuItemProvider). */
     data object KeelTextView : FenixMenuItem
 
-    /** Seafox: close the tab, keeping it in Bookmarks > Later and on the list Keel gets (com.arizerner.crownest.trail.LaterMenuItemProvider). */
+    /** Seafox: close the tab, keeping it in Bookmarks > Later and on the list Keel gets (com.arizerner.seafox.trail.LaterMenuItemProvider). */
     data object KeelLater : FenixMenuItem
 '
 rep $MC/configuration/BrowserMenuConfiguration.kt '                                    MoveToNormalTabs,
@@ -180,18 +193,18 @@ rep $MC/configuration/BrowserMenuConfiguration.kt '                             
 '
 rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs ->
 ' '            FenixMenuItem.KeelAsk, FenixMenuItem.KeelTextView ->
-                com.arizerner.crownest.trail.PageMenuItemProvider(
+                com.arizerner.seafox.trail.PageMenuItemProvider(
                     context = context.applicationContext,
                     browserStore = browserStore,
                     tabsUseCases = useCases.tabsUseCases,
                     target = target,
-                    kind = if (item == FenixMenuItem.KeelAsk) com.arizerner.crownest.trail.PageMenuItemProvider.Kind.ASK
-                        else com.arizerner.crownest.trail.PageMenuItemProvider.Kind.TEXT,
+                    kind = if (item == FenixMenuItem.KeelAsk) com.arizerner.seafox.trail.PageMenuItemProvider.Kind.ASK
+                        else com.arizerner.seafox.trail.PageMenuItemProvider.Kind.TEXT,
                     scope = menuViewScope,
                 )
 
             FenixMenuItem.KeelLater ->
-                com.arizerner.crownest.trail.LaterMenuItemProvider(
+                com.arizerner.seafox.trail.LaterMenuItemProvider(
                     context = context.applicationContext,
                     browserStore = browserStore,
                     tabsUseCases = useCases.tabsUseCases,
@@ -200,7 +213,7 @@ rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs 
                 )
 
             FenixMenuItem.KeelReader ->
-                com.arizerner.crownest.trail.ReaderMenuItemProvider(
+                com.arizerner.seafox.trail.ReaderMenuItemProvider(
                     browserStore = browserStore,
                     tabsUseCases = useCases.tabsUseCases,
                     target = target,
@@ -208,7 +221,7 @@ rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs 
                 )
 
             FenixMenuItem.KeelQuietTab ->
-                com.arizerner.crownest.trail.QuietTabMenuItemProvider(
+                com.arizerner.seafox.trail.QuietTabMenuItemProvider(
                     context = context.applicationContext,
                     browserStore = browserStore,
                     target = target,
@@ -219,11 +232,11 @@ rep $MC/MenuItemProvidersFactory.kt '            FenixMenuItem.MoveToNormalTabs 
 '
 TI=$F/src/main/java/org/mozilla/fenix/tabstray/ui/tabitems
 for f in $TI/TabGridTabItem.kt $TI/TabListTabItem.kt; do
-  rep $f 'text = tab.title.take(MAX_URI_LENGTH),' 'text = com.arizerner.crownest.trail.QuietTabs.mark(tab.id, tab.title.take(MAX_URI_LENGTH)),'
+  rep $f 'text = tab.title.take(MAX_URI_LENGTH),' 'text = com.arizerner.seafox.trail.QuietTabs.mark(tab.id, tab.title.take(MAX_URI_LENGTH)),'
 done
-rep $F/src/main/java/org/mozilla/fenix/ext/BrowserState.kt '    lastOpenedNormalTab(excludedTabIds = excludedTabIds)?.let {' '    lastOpenedNormalTab(excludedTabIds = excludedTabIds + com.arizerner.crownest.trail.QuietTabs.ids.value)?.let {'
+rep $F/src/main/java/org/mozilla/fenix/ext/BrowserState.kt '    lastOpenedNormalTab(excludedTabIds = excludedTabIds)?.let {' '    lastOpenedNormalTab(excludedTabIds = excludedTabIds + com.arizerner.seafox.trail.QuietTabs.ids.value)?.let {'
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
-            android:name="com.arizerner.crownest.trail.QuietTabActivity"
+            android:name="com.arizerner.seafox.trail.QuietTabActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:noHistory="true"
@@ -241,7 +254,7 @@ rep $SC '</shortcuts>' '    <shortcut
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.arizerner.crownest"
-            android:targetClass="com.arizerner.crownest.trail.QuietTabActivity" />
+            android:targetClass="com.arizerner.seafox.trail.QuietTabActivity" />
     </shortcut>
 </shortcuts>'
 # Edge swipes like Chrome (Ari, #browser 7057): the left edge goes back as before; the right edge goes forward when the page has
@@ -275,19 +288,19 @@ rep $H '            override fun handleOnBackCancelled() {
 # list in Settings → Address shortcuts (trail/ShortcutRules.kt), applied to whatever is typed in the address bar before it opens.
 rep $F/src/main/java/org/mozilla/fenix/search/BrowserToolbarSearchMiddleware.kt '    private fun handleCommitingUrl(url: String) {
 ' '    private fun handleCommitingUrl(typed: String) {
-        val url = com.arizerner.crownest.trail.Shortcuts.expand(uiContext, typed)
+        val url = com.arizerner.seafox.trail.Shortcuts.expand(uiContext, typed)
 '
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
-            android:name="com.arizerner.crownest.trail.PanelActivity"
+            android:name="com.arizerner.seafox.trail.PanelActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
         <activity
-            android:name="com.arizerner.crownest.trail.MenuLayoutActivity"
+            android:name="com.arizerner.seafox.trail.MenuLayoutActivity"
             android:exported="false"
             android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
         <activity
-            android:name="com.arizerner.crownest.trail.ShortcutsActivity"
+            android:name="com.arizerner.seafox.trail.ShortcutsActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
@@ -302,7 +315,7 @@ rep $F/src/main/res/xml/preferences.xml '            android:title="@string/keel
             android:title="@string/keel_shortcuts_title">
             <intent
                 android:targetPackage="com.arizerner.crownest"
-                android:targetClass="com.arizerner.crownest.trail.ShortcutsActivity" />
+                android:targetClass="com.arizerner.seafox.trail.ShortcutsActivity" />
         </androidx.preference.Preference>
 
         <androidx.preference.Preference
@@ -312,7 +325,7 @@ rep $F/src/main/res/xml/preferences.xml '            android:title="@string/keel
             android:title="@string/keel_menu_title">
             <intent
                 android:targetPackage="com.arizerner.crownest"
-                android:targetClass="com.arizerner.crownest.trail.MenuLayoutActivity" />
+                android:targetClass="com.arizerner.seafox.trail.MenuLayoutActivity" />
         </androidx.preference.Preference>
 '
 # DIST=apk (default): for the Keel app store, which installs and updates it (so no updater inside).

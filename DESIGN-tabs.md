@@ -9,7 +9,7 @@ Ari's words are in CLAUDE.md (5282, 5288, 5297, 5298). Everything below is Keel'
 
 ## Phone
 - Firefox 162 already has tab groups (`fenix/tabgroups`, DefaultTabGroupRepository), so Keel fills in its groups instead of inventing a UI.
-- New code in one package (`com.arizerner.crownest.trail`), hooked into Core.kt's BrowserStore middleware list with one line, so rebases stay cheap.
+- New code in one package (`com.arizerner.seafox.trail`), hooked into Core.kt's BrowserStore middleware list with one line, so rebases stay cheap.
 - Sends: open tabs (id, URL, title, last used, group) when they change, at most once a minute; pages visited (URL, title, time).
 - Private tabs are filtered out before anything is queued (`content.private`), with a test that fails the build if one gets through.
   Query strings and fragments on sign-in/reset-style URLs are dropped.

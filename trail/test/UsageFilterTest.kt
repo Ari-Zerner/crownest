@@ -1,4 +1,4 @@
-import com.arizerner.crownest.trail.UsageFilter
+import com.arizerner.seafox.trail.UsageFilter
 import org.json.JSONObject
 
 fun ok(c: Boolean, what: String) = check(c) { what }

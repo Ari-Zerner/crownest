@@ -1,5 +1,5 @@
 // Seafox's built-in extension, background side. Runs what a content script hands up, in that content script's own tab:
-// the page changes Ari asked Keel for (com.arizerner.crownest.trail.SeafoxExtension sends them, only for tabs Ari asked
+// the page changes Ari asked Keel for (com.arizerner.seafox.trail.SeafoxExtension sends them, only for tabs Ari asked
 // about with "Ask Keel about this page"). Changes Ari wants kept on a site are stored here and reapplied on its pages.
 "use strict";
 

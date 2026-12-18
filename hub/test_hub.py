@@ -269,6 +269,11 @@ try:
     assert link.startswith('https://seafox.arizerner.com/p/'), link
     assert link in cli('doc', 'list')
     cli('doc', 'rm', link)
+    A.sync({'can': ['doc', 'seafoxlink', 'seafoxscheme']})   # and then seafox:// links (Ari: "more like seafox://")
+    cli('ingest')
+    link = cli('doc', 'publish', str(R / 'portrait.md'), '--from', 'general').splitlines()[0]
+    assert re.fullmatch(r'seafox://p/[0-9a-f]{32}', link), link
+    cli('doc', 'rm', link)
     A.sync({'acks': [{'id': x['id'], 'ok': True} for x in A.sync({})[1]['commands']]})
     cli('ingest')
 

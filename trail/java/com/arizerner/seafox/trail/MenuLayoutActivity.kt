@@ -1,4 +1,4 @@
-package com.arizerner.crownest.trail
+package com.arizerner.seafox.trail
 
 import android.annotation.SuppressLint
 import android.os.Bundle
@@ -14,8 +14,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.arizerner.crownest.trail.MenuOrder.Entry
-import com.arizerner.crownest.trail.MenuOrder.Place
+import com.arizerner.seafox.trail.MenuOrder.Entry
+import com.arizerner.seafox.trail.MenuOrder.Place
 import org.mozilla.fenix.R
 
 /**
