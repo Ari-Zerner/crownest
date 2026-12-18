@@ -3,6 +3,11 @@ import com.arizerner.seafox.trail.TrailRules
 fun same(got: Any?, want: Any?) = check(got == want) { "got $got, wanted $want" }
 
 fun main() {
+    same(TrailRules.privateLink("https://seafox.arizerner.com/p/1bd25672ddff482df8969f1a2ef8cdf5"), "seafox://p/1bd25672ddff482df8969f1a2ef8cdf5")
+    same(TrailRules.privateLink("https://crownest.arizerner.com/p/1bd25672ddff482df8969f1a2ef8cdf5"), "seafox://p/1bd25672ddff482df8969f1a2ef8cdf5")
+    same(TrailRules.privateLink("https://seafox.arizerner.com/p/1bd25672ddff482df8969f1a2ef8cdf5?x"), null)
+    same(TrailRules.privateLink("https://evil.com/p/1bd25672ddff482df8969f1a2ef8cdf5"), null)
+    same(TrailRules.privateLink("https://seafox.arizerner.com/pair"), null)
     val r = TrailRules
     // Private tabs never leave the phone, whatever the address.
     for (u in listOf("https://example.com/", "http://example.com/?q=1", "https://example.com/a#b")) {

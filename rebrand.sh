@@ -217,6 +217,19 @@ rep $STR '    <string name="inactive_tabs_title">Inactive tabs</string>' '    <s
 rep $STR '    <string name="inactive_tabs_delete_all">Close all inactive tabs</string>' '    <string name="inactive_tabs_delete_all">Close all off-history tabs</string>'
 rep $STR '    <string name="inactive_tabs_expand_content_description">Expand inactive tabs</string>' '    <string name="inactive_tabs_expand_content_description">Expand off-history tabs</string>'
 rep $STR '    <string name="inactive_tabs_collapse_content_description">Collapse inactive tabs</string>' '    <string name="inactive_tabs_collapse_content_description">Collapse off-history tabs</string>'
+# A private page's tab shows, copies and shares its own seafox://p/ID link (Ari, #browser: "Why can't the address be the
+# seafox:// link?"); the engine loads https://seafox.arizerner.com/p/ID underneath (trail/TrailRules.privateLink).
+BTM=$F/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt
+rep $BTM '                URLStringUtils.toDisplayUrl(originalUrl)' '                com.arizerner.seafox.trail.TrailRules.privateLink(originalUrl.toString()) ?: URLStringUtils.toDisplayUrl(originalUrl)'
+rep $BTM '                val url = selectedTab?.readerState?.activeUrl ?: selectedTab?.content?.url' '                val url = (selectedTab?.readerState?.activeUrl ?: selectedTab?.content?.url)
+                    ?.let { com.arizerner.seafox.trail.TrailRules.privateLink(it) ?: it }'
+rep $F/src/main/java/org/mozilla/fenix/components/usecases/ShareUseCases.kt '                    id = id,
+                    url = url,
+                    title = title,
+                    text = text,' '                    id = id,
+                    url = com.arizerner.seafox.trail.TrailRules.privateLink(url) ?: url,
+                    title = title,
+                    text = text,'
 # Off-history tabs (Ari, #browser 6821/6823; trail/QuietTabs.kt): normal logins, nothing saved to history, autofill, the home
 # page, Recently closed or Keel. A switch in the menu's More list, a "Off-history tab" home-screen shortcut, a mark in the tabs list.
 MC=$F/src/main/java/org/mozilla/fenix/components/menu

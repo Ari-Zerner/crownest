@@ -27,6 +27,15 @@ object TrailRules {
         return scrub(url)
     }
 
+    private val PRIVATE_PAGE = Regex("https://(seafox|crownest)\\.arizerner\\.com/p/([0-9a-f]{32})", RegexOption.IGNORE_CASE)
+
+    /**
+     * A private page's own link, seafox://p/ID, for a tab at https://seafox.arizerner.com/p/ID (where Seafox shows the phone's
+     * copy); null for any other address. The address bar, Copy and Share show it (Ari, #browser 2026-12-18: "Why can't the
+     * address be the seafox:// link?"); the engine itself only loads https.
+     */
+    fun privateLink(url: String): String? = PRIVATE_PAGE.matchEntire(url)?.let { "seafox://p/" + it.groupValues[2].lowercase() }
+
     /** Drops address parameters that look like sign-in secrets, and fragments that carry any. */
     private fun scrub(url: String): String {
         val fragment = url.substringAfter('#', "")
