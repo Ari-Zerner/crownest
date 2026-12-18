@@ -173,6 +173,20 @@ rep $F/src/main/java/org/mozilla/fenix/components/GleanHelper.kt '              
                     supportsOhttp = true,
                 ),' '                com.arizerner.seafox.trail.UsageUploader(applicationContext),'
 rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt '            initializeGlean(this, logger, components.settings.isTelemetryEnabled, components.core.client)' '            initializeGlean(this, logger, com.arizerner.seafox.trail.Trail.get(this).usageOn(), components.core.client)'
+# The toolbar's shortcut button is Share, as in Chrome (Ari shares from the menu far more than opening tabs from the toolbar; Ari #browser:
+# "ways Firefox feels clunky compared to Chrome"). Firefox saves its first default, so phones that have New tab saved switch once.
+rep $T '            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_simple_shortcut),
+            default = { ShortcutType.NEW_TAB.value },' '            key = appContext.getPreferenceKey(R.string.pref_key_toolbar_simple_shortcut),
+            default = { ShortcutType.SHARE.value },'
+rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt '            initializeGlean(this, logger, com.arizerner.seafox.trail.Trail.get(this).usageOn(), components.core.client)' '            initializeGlean(this, logger, com.arizerner.seafox.trail.Trail.get(this).usageOn(), components.core.client)
+            components.settings.run {
+                if (!preferences.getBoolean("seafox_share_shortcut", false)) {
+                    if (toolbarSimpleShortcutKey == org.mozilla.fenix.settings.ShortcutType.NEW_TAB.value) {
+                        toolbarSimpleShortcutKey = org.mozilla.fenix.settings.ShortcutType.SHARE.value
+                    }
+                    preferences.edit().putBoolean("seafox_share_shortcut", true).apply()
+                }
+            }'
 # Off-history tabs (Ari, #browser 6821/6823; trail/QuietTabs.kt): normal logins, nothing saved to history, autofill, the home
 # page, Recently closed or Keel. A switch in the menu's More list, a "Off-history tab" home-screen shortcut, a mark in the tabs list.
 MC=$F/src/main/java/org/mozilla/fenix/components/menu
