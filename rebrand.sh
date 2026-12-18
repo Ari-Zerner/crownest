@@ -355,7 +355,9 @@ rep $H '            override fun handleOnBackCancelled() {
 # list in Settings → Address shortcuts (trail/ShortcutRules.kt), applied to whatever is typed in the address bar before it opens.
 rep $F/src/main/java/org/mozilla/fenix/search/BrowserToolbarSearchMiddleware.kt '    private fun handleCommitingUrl(url: String) {
 ' '    private fun handleCommitingUrl(typed: String) {
-        val url = com.arizerner.seafox.trail.Shortcuts.expand(uiContext, typed)
+        val url = com.arizerner.seafox.trail.PrivatePageActivity.idOf(android.net.Uri.parse(typed.trim()))
+            ?.let { "https://${com.arizerner.seafox.trail.TrailRules.HOST}/p/$it" }
+            ?: com.arizerner.seafox.trail.Shortcuts.expand(uiContext, typed)
 '
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
             android:name="com.arizerner.seafox.trail.PanelActivity"
