@@ -34,10 +34,72 @@ async function pageLines(page) {
 
 const norm = t => t.replace(/\d+/g, "#").toLowerCase();
 
+// A text view keeps its text and your place, like any tab (Ari, #browser 2026-12-18: "Text views of PDFs should stay loaded
+// and keep their place so I can put down reading and come back"). Android may unload a background tab; when it comes back,
+// the text comes from this phone's copy (no download, no re-reading) and the view returns to the paragraph you were on.
+const DB_KEEP = 30;   // text views kept on the phone, newest first
+const POS_KEY = "textview-pos:" + src;
+
+function idb() {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open("textview", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("docs", { keyPath: "src" });
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+}
+async function cached() {
+  try {
+    const db = await idb();
+    return await new Promise(ok => { const q = db.transaction("docs").objectStore("docs").get(src); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); });
+  } catch (e) { return null; }
+}
+async function keep(title, blocks) {
+  try {
+    const db = await idb();
+    const st = db.transaction("docs", "readwrite").objectStore("docs");
+    st.put({ src, title, blocks, t: Date.now() });
+    const all = await new Promise(ok => { const q = st.getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => ok([]); });
+    all.sort((a, b) => b.t - a.t).slice(DB_KEEP).forEach(d => { st.delete(d.src); localStorage.removeItem("textview-pos:" + d.src); });
+  } catch (e) { /* the view still works, it just won't be kept */ }
+}
+
+function draw(title, blocks) {
+  out.innerHTML = "";
+  for (const b of blocks) {
+    if (b === null) { out.append(document.createElement("hr")); continue; }
+    const p = document.createElement("p"); p.textContent = b; out.append(p);
+  }
+  document.title = title;
+  restore();
+}
+
+// The place: which paragraph is at the top of the screen and how far into it, so a different text size still lands right.
+function place() {
+  const ps = out.children;
+  for (let i = 0; i < ps.length; i++) {
+    const r = ps[i].getBoundingClientRect();
+    if (r.bottom > 0) return { i, f: r.height ? Math.max(0, -r.top) / r.height : 0 };
+  }
+  return null;
+}
+function restore() {
+  const pos = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+  const el = pos && out.children[pos.i];
+  if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + el.getBoundingClientRect().height * pos.f);
+}
+let saving = 0;
+window.addEventListener("scroll", () => {
+  clearTimeout(saving);
+  saving = setTimeout(() => { const pos = place(); if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos)); }, 300);
+}, { passive: true });
+
 async function render() {
   if (!/^https?:\/\//.test(src)) return status("No PDF address given.");
   const orig = document.getElementById("orig");
   orig.href = src;
+  const had = await cached();
+  if (had && had.blocks && had.blocks.length) return draw(had.title, had.blocks);
   let doc;
   try {
     const res = await fetch(src, { credentials: "include" });
@@ -62,29 +124,33 @@ async function render() {
   const gaps = [];
   for (let k = 1; k < all.length; k++) if (all[k].page === all[k - 1].page) gaps.push(all[k - 1].y - all[k].y);
   const gap = median(gaps.filter(g => g > 0)), left = median(all.map(l => l.x)), right = median(all.map(l => l.right)), h = median(all.map(l => l.h));
-  out.innerHTML = "";
+  const blocks = [];
   let para = "";
-  const flush = () => { if (para) { const p = document.createElement("p"); p.textContent = para; out.append(p); para = ""; } };
+  const flush = () => { if (para) { blocks.push(para); para = ""; } };
   for (let k = 0; k < all.length; k++) {
     const l = all[k], prev = all[k - 1];
     const newPara = !prev ||
       (prev.page === l.page && prev.y - l.y > gap * 1.5) ||
       l.x - left > h * 0.8 ||
       prev.right < left + (right - left) * 0.7;   // a short line ends its paragraph (ragged right too)
-    if (/^\s*(\*\s*){1,3}$|^#$/.test(l.text)) { flush(); out.append(document.createElement("hr")); continue; }
+    if (/^\s*(\*\s*){1,3}$|^#$/.test(l.text)) { flush(); blocks.push(null); continue; }
     if (newPara) flush();
     if (para.endsWith("-") && /^[a-z]/.test(l.text)) para = para.slice(0, -1) + l.text;
     else para = para ? para + " " + l.text : l.text;
   }
   flush();
-  document.title = (await doc.getMetadata().catch(() => null))?.info?.Title || decodeURIComponent(src.split("/").pop() || "Text view");
+  const title = (await doc.getMetadata().catch(() => null))?.info?.Title || decodeURIComponent(src.split("/").pop() || "Text view");
+  draw(title, blocks);
+  keep(title, blocks);
 }
 
 function size(d) {
+  const pos = d ? place() : null;
   const now = parseInt(localStorage.getItem(SIZE_KEY) || "19", 10);
   const next = Math.min(32, Math.max(13, now + d));
   localStorage.setItem(SIZE_KEY, String(next));
   document.documentElement.style.setProperty("--size", next + "px");
+  if (pos) { localStorage.setItem(POS_KEY, JSON.stringify(pos)); restore(); }
 }
 document.getElementById("smaller").onclick = () => size(-2);
 document.getElementById("bigger").onclick = () => size(2);
