@@ -1,30 +1,45 @@
 #!/bin/bash
-# Install or update CrowNest's hub (ops runs it after review; browser owns the code). Safe to re-run.
-#   hub/install.sh crownest.arizerner.com [seafox.arizerner.com]   (the DNS records must exist first)
-#   The second host serves only private-page links, /p/<32 hex> (a stub; Seafox shows the page): Ari #general 7835,
-#   "URL should be seafox not crownest". crownest's /p/ links keep working.
-# - unprivileged user crownest-web; code in /opt/crownest-web (root-owned); CLI /root/bin/crownest-tabs
-# - /var/lib/crownest-trail: pub/ (root writes, web reads), spool/ (web writes, root empties), private/ (root only: the trail)
-# - socket-activated on 127.0.0.1:8799, exits after 5 min idle; crownest-tabs-ingest.path (root) empties the spool
+# Install or update Seafox's hub (ops runs it after review; browser owns the code). Safe to re-run.
+#   hub/install.sh [seafox.arizerner.com]   (the DNS record must exist first)
+# The hub answers at seafox.arizerner.com and, for Seafox builds from before the rename, at crownest.arizerner.com
+# (Ari, #browser 2026-12-18: "Make sure crownest is replaced with seafox everywhere it's used").
+# - unprivileged user seafox-web; code in /opt/seafox-web (root-owned); CLI /root/bin/seafox-tabs (crownest-tabs: a link to it)
+# - /var/lib/seafox-trail: pub/ (root writes, web reads), spool/ (web writes, root empties), private/ (root only: the trail)
+# - socket-activated on 127.0.0.1:8799, exits after 5 min idle; seafox-tabs-ingest.path (root) empties the spool
+# - first run after the rename moves the crownest-named user, data, log and units over (once)
 set -euo pipefail
-HOST=${1:?usage: install.sh <hostname> [private-pages hostname]}
-PAGES=${2:-seafox.arizerner.com}
+HOST=${1:-seafox.arizerner.com}
+OLD_HOST=crownest.arizerner.com
 SRC=$(cd "$(dirname "$0")" && pwd)
-ST=/var/lib/crownest-trail
-U=crownest-web
+ST=/var/lib/seafox-trail
+U=seafox-web
 python3 "$SRC/test_hub.py"
+# The rename, once: stop the old units, then move the user, data and log under their seafox names (uid and files unchanged).
+if [ -e /etc/systemd/system/seafox-web.socket ]; then
+  systemctl disable --now seafox-tabs-ingest.path seafox-web.socket 2>/dev/null || true
+  systemctl stop seafox-web.service seafox-tabs-ingest.service 2>/dev/null || true
+  rm -f /etc/systemd/system/seafox-web.socket /etc/systemd/system/seafox-web.service \
+        /etc/systemd/system/seafox-tabs-ingest.path /etc/systemd/system/seafox-tabs-ingest.service
+  systemctl daemon-reload
+fi
+if id crownest-web &>/dev/null && ! id $U &>/dev/null; then usermod -l $U crownest-web; groupmod -n $U crownest-web; fi
+if [ -d /var/lib/crownest-trail ] && [ ! -e $ST ]; then mv /var/lib/crownest-trail $ST; fi
+if [ -f /var/log/crownest-tabs.log ] && [ ! -e /var/log/seafox-tabs.log ]; then mv /var/log/crownest-tabs.log /var/log/seafox-tabs.log; fi
+rm -rf /opt/crownest-web
+rm -f /etc/caddy/conf.d/crownest.caddy
 id $U &>/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin $U
-install -d -m 755 /opt/crownest-web
-install -m 644 "$SRC/server.py" /opt/crownest-web/
-install -m 700 "$SRC/crownest-tabs" /root/bin/crownest-tabs
+install -d -m 755 /opt/seafox-web
+install -m 644 "$SRC/server.py" /opt/seafox-web/
+install -m 700 "$SRC/seafox-tabs" /root/bin/seafox-tabs
+ln -sfn seafox-tabs /root/bin/crownest-tabs   # the old name still works
 install -d -m 711 $ST
 install -d -m 750 -o root -g $U $ST/pub
 install -d -m 700 -o $U -g $U $ST/spool
 install -d -m 700 $ST/private
 
-cat > /etc/systemd/system/crownest-web.socket <<UNIT
+cat > /etc/systemd/system/seafox-web.socket <<UNIT
 [Unit]
-Description=CrowNest hub (socket)
+Description=Seafox hub (socket)
 
 [Socket]
 ListenStream=127.0.0.1:8799
@@ -33,14 +48,14 @@ ListenStream=127.0.0.1:8799
 WantedBy=sockets.target
 UNIT
 
-cat > /etc/systemd/system/crownest-web.service <<UNIT
+cat > /etc/systemd/system/seafox-web.service <<UNIT
 [Unit]
-Description=CrowNest hub (browser project)
-Requires=crownest-web.socket
+Description=Seafox hub (browser project)
+Requires=seafox-web.socket
 
 [Service]
 User=$U
-ExecStart=/usr/bin/python3 -I /opt/crownest-web/server.py
+ExecStart=/usr/bin/python3 -I /opt/seafox-web/server.py
 MemoryMax=120M
 TasksMax=40
 UMask=0077
@@ -64,9 +79,9 @@ InaccessiblePaths=$ST/private
 ReadWritePaths=$ST/spool
 UNIT
 
-cat > /etc/systemd/system/crownest-tabs-ingest.path <<UNIT
+cat > /etc/systemd/system/seafox-tabs-ingest.path <<UNIT
 [Unit]
-Description=CrowNest hub: new requests to store
+Description=Seafox hub: new requests to store
 
 [Path]
 DirectoryNotEmpty=$ST/spool
@@ -76,46 +91,32 @@ WantedBy=paths.target
 UNIT
 
 # The sleep keeps a half-written file, which ingest leaves alone, from making this spin.
-cat > /etc/systemd/system/crownest-tabs-ingest.service <<UNIT
+cat > /etc/systemd/system/seafox-tabs-ingest.service <<UNIT
 [Unit]
-Description=CrowNest hub: store new requests
+Description=Seafox hub: store new requests
 
 [Service]
 Type=oneshot
 Environment=HOME=/root PATH=/root/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ExecStart=/root/bin/crownest-tabs ingest
+ExecStart=/root/bin/seafox-tabs ingest
 ExecStartPost=/bin/sleep 3
 UNIT
 
-cat > /etc/caddy/conf.d/crownest.caddy <<CADDY
-$HOST {
+cat > /etc/caddy/conf.d/seafox.caddy <<CADDY
+$HOST, $OLD_HOST {
 	request_body {
 		max_size 1MB
 	}
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8799
 }
-
-$PAGES {
-	header Strict-Transport-Security "max-age=31536000"
-	@page {
-		method GET HEAD
-		path_regexp ^/p/[0-9a-f]{32}$
-	}
-	handle @page {
-		reverse_proxy 127.0.0.1:8799
-	}
-	handle {
-		respond 404
-	}
-}
 CADDY
 caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1 ||
-  { echo "Caddy config is invalid; check /etc/caddy/conf.d/crownest.caddy" >&2; exit 1; }
+  { echo "Caddy config is invalid; check /etc/caddy/conf.d/seafox.caddy" >&2; exit 1; }
 
-/root/bin/crownest-tabs ingest
+/root/bin/seafox-tabs ingest
 systemctl daemon-reload
-systemctl enable --now crownest-web.socket crownest-tabs-ingest.path
-systemctl stop crownest-web.service 2>/dev/null || true
+systemctl enable --now seafox-web.socket seafox-tabs-ingest.path
+systemctl stop seafox-web.service 2>/dev/null || true
 systemctl reload caddy
-echo "CrowNest hub installed at https://$HOST (private-page links also at https://$PAGES/p/)"
+echo "Seafox hub installed at https://$HOST (and https://$OLD_HOST)"

@@ -12,11 +12,11 @@ for d in ('pub', 'spool', 'private'):
 with socket.socket() as s:
     s.bind(('127.0.0.1', 0))
     PORT = s.getsockname()[1]
-ENV = {**os.environ, 'CROWNEST_STATE': str(R), 'CROWNEST_LOG': str(R / 'log'), 'CROWNEST_QUIET': '1', 'PORT': str(PORT)}
+ENV = {**os.environ, 'SEAFOX_STATE': str(R), 'SEAFOX_LOG': str(R / 'log'), 'SEAFOX_QUIET': '1', 'PORT': str(PORT)}
 
 
 def cli(*a, ok=True):
-    p = subprocess.run([sys.executable, HERE / 'crownest-tabs', *a], env=ENV, capture_output=True, text=True)
+    p = subprocess.run([sys.executable, HERE / 'seafox-tabs', *a], env=ENV, capture_output=True, text=True)
     assert (p.returncode == 0) == ok, (a, p.stdout, p.stderr)
     return p.stdout
 
@@ -183,7 +183,7 @@ try:
     # Asking Keel about a page: stored root-only; a change needs that ask, and goes out signed by the box's key.
     key = ec.generate_private_key(ec.SECP256R1())
     (R / 'change.pem').write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    ENV['CROWNEST_CHANGE_KEY'] = str(R / 'change.pem')
+    ENV['SEAFOX_CHANGE_KEY'] = str(R / 'change.pem')
     (R / 'c.css').write_text('body{font-size:20px}')
     cli('change', 't1', '--css', str(R / 'c.css'), ok=False)   # not asked about
     A.sync({'pages': [{'tab': 't1', 't': clock[0], 'url': 'https://a.example/x', 'title': 'Alpha page', 'html': '<p>hi</p>'},

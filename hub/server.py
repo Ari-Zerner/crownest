@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""CrowNest's hub, web side (crownest.arizerner.com). Runs unprivileged and can only:
+"""Seafox's hub, web side (seafox.arizerner.com; crownest.arizerner.com is its old name). Runs unprivileged and can only:
   - read PUB (root-written): devices.json (paired phones' public keys), commands.json (what each phone should do next)
-  - write SPOOL: one file per accepted request, which root's `crownest-tabs ingest` moves into a root-only database
+  - write SPOOL: one file per accepted request, which root's `seafox-tabs ingest` moves into a root-only database
 So this process never holds the browsing trail, and root checks every signature again before storing: it's only a mailbox.
 
-  GET  /pair     a static page whose button opens CrowNest with the pairing code (the code is in the #fragment: never sent here)
+  GET  /pair     a static page whose button opens Seafox with the pairing code (the code is in the #fragment: never sent here)
   POST /v1/pair  {code, key, name}: spooled; root checks the single-use code and adds the phone's key
   POST /v1/sync  signed by the phone's key; spooled; answers with that phone's waiting commands
 Signature: ECDSA P-256/SHA-256 over "POST\\n/v1/sync\\n<device>\\n<time ms>\\n<sha256 hex of body>"; the time must be within
@@ -15,7 +15,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-ROOT = os.environ.get('CROWNEST_STATE', '/var/lib/crownest-trail')
+ROOT = os.environ.get('SEAFOX_STATE', '/var/lib/seafox-trail')
 PUB, SPOOL = ROOT + '/pub', ROOT + '/spool'
 MAX_BODY, MAX_PAIR, SKEW_MS = 1_000_000, 2_000, 300_000
 MAX_SPOOL_FILES, MAX_SPOOL_BYTES = 500, 50_000_000
@@ -81,7 +81,7 @@ def verify(dev, stamp, sig, body):
 
 class H(BaseHTTPRequestHandler):
     timeout = 20
-    server_version, sys_version = 'crownest', ''
+    server_version, sys_version = 'seafox', ''
 
     def log_message(self, *a):
         pass
