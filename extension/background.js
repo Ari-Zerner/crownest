@@ -20,7 +20,10 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
   const tabId = sender.tab && sender.tab.id;
   if (msg.op === "doc") {   // page.html asks for a private page; only our own page view may
     if (!sender.url || !sender.url.startsWith(PAGE)) return { missing: true };
-    try { return await browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id: String(msg.id) }); } catch (e) { return { missing: true }; }
+    // Seafox answers from its copy on the phone (PrivatePages.kt); a stuck or failed answer comes back as an error to show.
+    const asked = browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id: String(msg.id) });
+    const late = new Promise(ok => setTimeout(() => ok({ error: "Seafox didn't answer" }), 5000));
+    try { return (await Promise.race([asked, late])) || { error: "empty answer" }; } catch (e) { return { error: String(e && e.message || e).slice(0, 200) }; }
   }
   if (tabId === undefined || sender.frameId !== 0) return { ok: false, note: "no tab" };
   const host = new URL(sender.url).host;
