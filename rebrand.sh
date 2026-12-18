@@ -54,6 +54,16 @@ off isExperimentationEnabled pref_key_experimentation_v2 isTelemetryEnabled
 off showPrivacyReportInTabManager pref_key_privacy_report_tab_manager true
 off showPrivacyReportFeature pref_key_privacy_report '{ homescreenSections[HomeScreenSection.PRIVACY_REPORT] == true }'
 # Nicer defaults (Ari, #browser 6739: "make the UX nicer where you can"). Defaults only: each stays a switch in Settings.
+# Every tab stays in the tab grid: no "inactive tabs" section folding away tabs unused for 2 weeks (Ari #browser: they showed when swiping but not in the grid, with no way to close them).
+rep $T '            appContext.getPreferenceKey(R.string.pref_key_inactive_tabs),
+            default = true,' '            appContext.getPreferenceKey(R.string.pref_key_inactive_tabs),
+            default = false,'
+rep $F/src/main/res/xml/tabs_preferences.xml '            android:defaultValue="true"
+            android:key="@string/pref_key_inactive_tabs"' '            android:defaultValue="false"
+            android:key="@string/pref_key_inactive_tabs"'
+# Opening Seafox goes back to the last tab, as Chrome does (Firefox shows the homepage after 4 idle hours).
+rep $T '            default = { openingScreenDefault == OpeningScreenOption.HOMEPAGE_FOUR_HOURS },' '            default = { false },'
+rep $T '            default = { openingScreenDefault == OpeningScreenOption.LAST_TAB },' '            default = { true },'
 # No sponsored tiles, stories or search suggestions, and no Pocket stories on the new-tab page.
 rep $T '            defaultValue = { homescreenSections[HomeScreenSection.POCKET] == true },' '            defaultValue = { false },'
 rep $T '            defaultValue = { homescreenSections[HomeScreenSection.POCKET_SPONSORED_STORIES] == true },' '            defaultValue = { false },'
