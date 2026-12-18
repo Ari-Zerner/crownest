@@ -14,17 +14,8 @@ async function sticky() {
   return (await browser.storage.local.get("sticky")).sticky || {};
 }
 
-const PAGE = browser.runtime.getURL("page.html");
-
 browser.runtime.onMessage.addListener(async (msg, sender) => {
   const tabId = sender.tab && sender.tab.id;
-  if (msg.op === "doc") {   // page.html asks for a private page; only our own page view may
-    if (!sender.url || !sender.url.startsWith(PAGE)) return { missing: true };
-    // Seafox answers from its copy on the phone (PrivatePages.kt); a stuck or failed answer comes back as an error to show.
-    const asked = browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id: String(msg.id) });
-    const late = new Promise(ok => setTimeout(() => ok({ error: "Seafox didn't answer" }), 5000));
-    try { return (await Promise.race([asked, late])) || { error: "empty answer" }; } catch (e) { return { error: String(e && e.message || e).slice(0, 200) }; }
-  }
   if (tabId === undefined || sender.frameId !== 0) return { ok: false, note: "no tab" };
   const host = new URL(sender.url).host;
   switch (msg.op) {
@@ -52,11 +43,6 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
       try { await browser.runtime.sendNativeMessage("seafox_bg", { op: "panel", url: sender.url }); } catch (e) { return { ok: false }; }
       return { ok: true };
     }
-    case "private": {   // a private page's link was opened: show it from the phone's copy, in the same tab
-      if (!/^[0-9a-f]{32}$/.test(msg.id)) return { ok: false };
-      await browser.tabs.update(tabId, { url: PAGE + "#" + msg.id });
-      return { ok: true };
-    }
     case "forget": {   // Undo on a kept change: drop the site's kept changes
       const all = await sticky();
       delete all[host];
@@ -66,3 +52,43 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
   }
   return { ok: false, note: "unknown" };
 });
+
+// Private pages (com.arizerner.seafox.trail.PrivatePages; Ari, #browser 2026-12-18: "Private pages should open as regular tabs"):
+// a tab at https://seafox.arizerner.com/p/ID (or the older crownest host) gets only a stub from the server. Here the stub's
+// bytes are dropped and the copy on this phone goes in their place, so the page is an ordinary tab that never came from the
+// internet. The server's headers still apply: no scripts, nothing from the network, nothing cached.
+const PRIVATE_URL = /^https:\/\/(seafox|crownest)\.arizerner\.com\/p\/([0-9a-f]{32})$/;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let css = null;
+
+async function privatePage(id) {
+  if (css === null) css = await fetch(browser.runtime.getURL("page.css")).then(r => r.text()).catch(() => "");
+  let p;
+  try {
+    p = await Promise.race([
+      browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id }),
+      new Promise(ok => setTimeout(() => ok({ error: "Seafox didn't answer" }), 5000)),
+    ]);
+  } catch (e) {
+    p = { error: String(e && e.message || e).slice(0, 200) };
+  }
+  // Written by Keel on the box and signed; reaching the phone inside the sync.
+  const body = p && p.html ? p.html
+    : p && p.missing ? '<p class="note">Fetching this page from Keel… it opens by itself once it arrives ("Share tabs with Keel" must be on).</p>'
+    : `<p class="note">Seafox couldn't open this page (${esc(p && p.error || "no answer")}). Send Keel a screenshot in #browser.</p>`;
+  const retry = p && p.missing ? '<meta http-equiv="refresh" content="4">' : "";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">${retry}<title>${esc(p && p.html && p.title || "Private page")}</title><style>${css}</style></head>
+<body><header><span class="lock">Private page · only on this phone</span></header><article id="doc">${body}</article></body></html>`;
+}
+
+browser.webRequest.onBeforeRequest.addListener(details => {
+  const m = PRIVATE_URL.exec(details.url);
+  if (!m) return {};
+  const filter = browser.webRequest.filterResponseData(details.requestId);
+  filter.ondata = () => {};   // the stub: dropped
+  filter.onstop = async () => {
+    try { filter.write(new TextEncoder().encode(await privatePage(m[2]))); } finally { filter.close(); }
+  };
+  return {};
+}, { urls: ["https://seafox.arizerner.com/p/*", "https://crownest.arizerner.com/p/*"], types: ["main_frame"] }, ["blocking"]);

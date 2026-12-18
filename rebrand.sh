@@ -139,8 +139,9 @@ rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
         <activity
             android:name="com.arizerner.seafox.trail.PrivatePageActivity"
             android:exported="true"
-            android:launchMode="singleTop"
-            android:theme="@style/Theme.AppCompat.DayNight">
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

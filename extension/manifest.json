@@ -2,9 +2,9 @@
   "manifest_version": 2,
   "name": "Seafox",
   "version": "1.0",
-  "description": "Seafox's own built-in extension: PDF text view, and page changes Ari asks Keel for.",
+  "description": "Seafox's own built-in extension: PDF text view, private pages, and page changes Ari asks Keel for.",
   "browser_specific_settings": { "gecko": { "id": "seafox@arizerner.com" } },
-  "permissions": ["<all_urls>", "tabs", "storage", "nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],
+  "permissions": ["<all_urls>", "tabs", "storage", "webRequest", "webRequestBlocking", "nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons"],
   "background": { "scripts": ["background.js"] },
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle" }
