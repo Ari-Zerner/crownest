@@ -72,6 +72,13 @@ function keelButton() {
   document.documentElement.appendChild(el);
 }
 
+// A private page whose stub was not swapped for the phone's copy (background.js): say so instead of the stub's "Open in Seafox",
+// which would only loop back here.
+if (window.top === window && /^(seafox|crownest)\.arizerner\.com$/.test(location.host) && /^\/p\/[0-9a-f]{32}$/.test(location.pathname)
+    && !document.querySelector("header .lock")) {
+  document.body.textContent = "Seafox couldn't put this private page in the tab. Send Keel a screenshot in #browser.";
+}
+
 if (window.top === window) {
   connect();
   keelButton();
