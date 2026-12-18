@@ -15,11 +15,10 @@ ST=/var/lib/seafox-trail
 U=seafox-web
 python3 "$SRC/test_hub.py"
 # The rename, once: stop the old units, then move the user, data and log under their seafox names (uid and files unchanged).
-if [ -e /etc/systemd/system/seafox-web.socket ]; then
-  systemctl disable --now seafox-tabs-ingest.path seafox-web.socket 2>/dev/null || true
-  systemctl stop seafox-web.service seafox-tabs-ingest.service 2>/dev/null || true
-  rm -f /etc/systemd/system/seafox-web.socket /etc/systemd/system/seafox-web.service \
-        /etc/systemd/system/seafox-tabs-ingest.path /etc/systemd/system/seafox-tabs-ingest.service
+OLD_UNITS="crownest-web.socket crownest-web.service crownest-tabs-ingest.path crownest-tabs-ingest.service"
+if [ -e /etc/systemd/system/crownest-web.socket ]; then
+  systemctl disable --now $OLD_UNITS 2>/dev/null || true
+  for u in $OLD_UNITS; do rm -f /etc/systemd/system/$u; done
   systemctl daemon-reload
 fi
 if id crownest-web &>/dev/null && ! id $U &>/dev/null; then usermod -l $U crownest-web; groupmod -n $U crownest-web; fi

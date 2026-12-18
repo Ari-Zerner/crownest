@@ -322,6 +322,10 @@ try:
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()
     assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', 'Secret', 'portrait', first, late))
+    # install.sh's once-only rename block must name the crownest units, never the live seafox ones (@ops's catch).
+    inst = (HERE / 'install.sh').read_text()
+    once = inst[inst.index('# The rename, once'):inst.index('rm -f /etc/caddy/conf.d/crownest.caddy')]
+    assert 'crownest-web.socket' in once and 'seafox-web.' not in once and 'seafox-tabs-ingest' not in once, once
     print('hub tests passed')
 finally:
     srv.terminate()
