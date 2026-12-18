@@ -55,7 +55,7 @@ function connect() {
 // Ari's own apps (Keel's sites): a small Keel button in the corner opens the Keel panel, to ask for a change to the app
 // (Ari, #browser: "Keel apps open in Seafox should get an unobtrusive Keel icon in the corner that pops open the panel").
 // Seafox is only Ari's, so only Ari ever sees it.
-const NOT_APPS = /^(auth|url|s|download|hooks|ccupload|box|feedback|login|agent)\.arizerner\.com$/;
+const NOT_APPS = /^(auth|url|s|download|hooks|ccupload|box|feedback|login|agent|seafox|crownest)\.arizerner\.com$/;
 
 function keelButton() {
   const host = location.hostname;
