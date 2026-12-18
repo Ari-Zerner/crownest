@@ -46,7 +46,7 @@ class TrailMiddleware(private val context: Context) : Middleware<BrowserState, B
             is EngineAction.LinkEngineSessionAction ->
                 if (QuietTabs.isQuiet(action.tabId)) QuietTabs.apply(context, action.engineSession, true)
             is TabListAction -> {
-                if (action is TabListAction.AddTabAction && !action.tab.content.private) QuietTabs.added(context, action.tab.id)
+                if (action is TabListAction.AddTabAction && !action.tab.content.private) QuietTabs.added(context, action.tab.id, action.tab.parentId)
                 if (action is TabListAction.RestoreAction) QuietTabs.prune(context, store.state.tabs.map { it.id }.toSet())
                 trail.changed()
             }

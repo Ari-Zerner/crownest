@@ -47,12 +47,16 @@ object QuietTabs {
     /** The "Off-history tab" shortcut: the next normal tab opened is born marked. */
     fun arm() { armedAt = SystemClock.elapsedRealtime() }
 
-    /** A normal tab was just added: mark it if the shortcut asked for that. */
-    fun added(context: Context, id: String) {
-        if (armedAt == 0L) return
-        val fresh = SystemClock.elapsedRealtime() - armedAt < ARM_MS
-        armedAt = 0L
-        if (fresh) { load(context); save(context, ids.value + id) }
+    /**
+     * A normal tab was just added: mark it if the shortcut asked for that, or if it was opened from an off-history tab
+     * (Ari, #browser 7940: "a tab opened from an off-history tab should also be off-history").
+     */
+    fun added(context: Context, id: String, parentId: String?) {
+        load(context)
+        val fromQuiet = isQuiet(parentId)
+        val fresh = armedAt != 0L && SystemClock.elapsedRealtime() - armedAt < ARM_MS
+        if (armedAt != 0L) armedAt = 0L
+        if (fresh || fromQuiet) save(context, ids.value + id)
     }
 
     /** Ari flipped the switch on a tab. Turning it on also removes the page the tab is on from history. */

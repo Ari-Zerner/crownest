@@ -187,6 +187,35 @@ rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt '            initiali
                     preferences.edit().putBoolean("seafox_share_shortcut", true).apply()
                 }
             }'
+# Tab groups live in the tab grid as group tiles, as in Chrome (Ari, #browser 7940: "Groups should show up in the grid like Chrome
+# does, not in a separate page"). Firefox's "closed" groups vanished from the grid while their tabs stayed open (still reached by
+# swiping the toolbar); here every group keeps its tile, "Close group" asks to close the group's tabs, and there is no Groups page.
+TT=$F/src/main/java/org/mozilla/fenix/tabstray
+rep $TT/data/TabsSnapshotMapper.kt '                if (!assignedGroup.metaData.closed) {
+                    normalTabCount++
+                }' '                normalTabCount++'
+rep $TT/data/TabsSnapshotMapper.kt '    if (!assignedGroup.metaData.closed && assignedGroup.metaData.id !in groupsIncludedInNormalItems) {' '    if (assignedGroup.metaData.id !in groupsIncludedInNormalItems) {'
+rep $TT/redux/middleware/TabStorageMiddleware.kt '                scope.launch { tabDataCoordinator.closeTabGroup(tabGroupId = action.group.id) }' '                mainScope.launch { store.dispatch(TabGroupAction.DeleteClicked(action.group)) }'
+rep $TT/ui/tabstray/TabsTray.kt '    val shouldShowTabGroupsPage = state.config.tabGroupsEnabled' '    val shouldShowTabGroupsPage = false'
+rep $TT/ui/banner/TabsTrayBanner.kt '                shouldShowTabGroupsPage = state.config.tabGroupsEnabled,' '                shouldShowTabGroupsPage = false,'
+# Off-history tabs get their own section at the top of the tab grid (Ari, #browser 7940: "it should be clearer when a tab is
+# off-history, maybe a separate section like private tabs get"). It is Firefox's inactive-tabs section, retitled and open by
+# default (Seafox turns inactive tabs off): no auto-close prompt or tip; its close-all button closes the off-history tabs.
+rep $TT/data/TabsSnapshotMapper.kt '            inactiveTabsEnabled && displayTab.inactive -> inactiveTabs.add(displayTab)' '            com.arizerner.seafox.trail.QuietTabs.isQuiet(tab.id) -> inactiveTabs.add(displayTab)'
+NTP=$TT/ui/tabpage/NormalTabsPage.kt
+rep $NTP '                        expanded = inactiveTabsState.isExpanded,' '                        expanded = !inactiveTabsState.isExpanded,'
+rep $NTP '                        showAutoCloseDialog = showAutoCloseDialog,' '                        showAutoCloseDialog = false,'
+rep $NTP '                        showCFR = shouldShowInactiveTabsCFR,' '                        showCFR = false,'
+rep $NTP '                        onHeaderClick = onInactiveTabsHeaderClick,' '                        onHeaderClick = { onInactiveTabsHeaderClick(!it) },'
+rep $TT/controller/TabManagerController.kt '        browserStore.state.potentialInactiveTabs
+            .map { it.id }' '        browserStore.state.tabs
+            .filter { !it.content.private && com.arizerner.seafox.trail.QuietTabs.isQuiet(it.id) }
+            .map { it.id }'
+STR=$F/src/main/res/values/strings.xml
+rep $STR '    <string name="inactive_tabs_title">Inactive tabs</string>' '    <string name="inactive_tabs_title">Off-history tabs</string>'
+rep $STR '    <string name="inactive_tabs_delete_all">Close all inactive tabs</string>' '    <string name="inactive_tabs_delete_all">Close all off-history tabs</string>'
+rep $STR '    <string name="inactive_tabs_expand_content_description">Expand inactive tabs</string>' '    <string name="inactive_tabs_expand_content_description">Expand off-history tabs</string>'
+rep $STR '    <string name="inactive_tabs_collapse_content_description">Collapse inactive tabs</string>' '    <string name="inactive_tabs_collapse_content_description">Collapse off-history tabs</string>'
 # Off-history tabs (Ari, #browser 6821/6823; trail/QuietTabs.kt): normal logins, nothing saved to history, autofill, the home
 # page, Recently closed or Keel. A switch in the menu's More list, a "Off-history tab" home-screen shortcut, a mark in the tabs list.
 MC=$F/src/main/java/org/mozilla/fenix/components/menu
