@@ -45,7 +45,12 @@ async function send(e) {
 
 document.getElementById("form").addEventListener("submit", send);
 input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) send(e); });
-input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
+input.addEventListener("input", () => {   // grows to 120px, then scrolls inside; the list gives up the room and keeps its newest line in view
+  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight + 2, 120) + "px";
+  if (atEnd) list.scrollTop = list.scrollHeight;
+});
 browser.runtime.onMessage.addListener(m => { if (m.op === "lines") render(); });
 browser.runtime.sendMessage({ op: "panel-open", open: true });
 addEventListener("pagehide", () => browser.runtime.sendMessage({ op: "panel-open", open: false }));

@@ -84,6 +84,7 @@ done
 mkdir -p $F/src/main/java/com/arizerner/seafox
 cp -r "$K/trail/java/com/arizerner/seafox/trail" $F/src/main/java/com/arizerner/seafox/
 cp "$K/trail/res/values/keel_strings.xml" $F/src/main/res/values/
+cp "$K/trail/res/values/keel_styles.xml" $F/src/main/res/values/
 # Seafox's built-in extension (extension/): PDF text view, pages shown to Keel and Keel's changes to them.
 mkdir -p $F/src/main/assets/extensions
 cp -r "$K/extension" $F/src/main/assets/extensions/seafox
@@ -362,8 +363,8 @@ rep $F/src/main/java/org/mozilla/fenix/search/BrowserToolbarSearchMiddleware.kt 
 rep $F/src/main/AndroidManifest.xml '    </application>' '        <activity
             android:name="com.arizerner.seafox.trail.PanelActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.AppCompat.DayNight.Dialog" />
+            android:windowSoftInputMode="adjustNothing"
+            android:theme="@style/Theme.SeafoxPanel" />
         <activity
             android:name="com.arizerner.seafox.trail.MenuLayoutActivity"
             android:exported="false"

@@ -84,7 +84,13 @@ def tell(msg, wait=True, now_=False):
     if wait:
         subprocess.run(cmd, capture_output=True, timeout=240)
     else:   # Ari is waiting in the panel: don't hold the ingest lock (and the next sync) while the session is reached
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        # ccsend's answer goes to a log (no message text: ccsend prints only the brief's path and STARTED/QUEUED), so a
+        # panel message that never reaches the session can be traced (2026-12-19: one at 15:08 UTC vanished without a trace).
+        log = os.fdopen(os.open('/var/log/seafox-tell.log', os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), 'a')
+        log.write(time.strftime('%Y-%m-%dT%H:%M:%SZ ', time.gmtime()) + ' '.join(cmd[2:5 if now_ else 4]) + '\n')
+        log.flush()
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        log.close()
 
 
 # The phone's data is untrusted: every field is cut to size and type before it's stored.

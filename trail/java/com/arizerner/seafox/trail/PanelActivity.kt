@@ -42,18 +42,19 @@ class PanelActivity : AppCompatActivity() {
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
         tabId = intent.getStringExtra(EXTRA_TAB) ?: return finish()
         dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val bg = if (dark) 0xFF142021.toInt() else 0xFFF4FAF9.toInt()
         val fg = if (dark) 0xFFDDE6E4.toInt() else 0xFF1D2424.toInt()
 
-        window.setLayout(MATCH_PARENT, (resources.displayMetrics.heightPixels * HEIGHT).toInt())
-        window.setGravity(Gravity.BOTTOM)
+        // The window covers the whole screen, see-through (Theme.SeafoxPanel), and the panel is drawn at its foot. The window
+        // never moves for the keyboard (adjustNothing in the manifest): the panel reads the keyboard's height from the insets and sits on it, at a height from
+        // [PanelLayout] that never depends on the text, so a wrapping input can't push it off screen or make it bounce.
+        window.setLayout(MATCH_PARENT, MATCH_PARENT)
         window.setBackgroundDrawableResource(android.R.color.transparent)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        setFinishOnTouchOutside(true)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -104,7 +105,32 @@ class PanelActivity : AppCompatActivity() {
         bar.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         bar.addView(send)
         root.addView(bar)
-        setContentView(root)
+
+        // Outside the panel: a tap closes it, as before.
+        val frame = android.widget.FrameLayout(this).apply { setOnClickListener { finish() } }
+        root.isClickable = true
+        frame.addView(root, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, 0, Gravity.BOTTOM))
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
+            val t = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+            val bars = insets.getInsets(t)
+            val ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime()).bottom
+            // On the keyboard when it's up; otherwise down to the screen's edge, its colour running under the navigation bar.
+            val kb = if (ime > bars.bottom) ime else 0
+            v.setPadding(bars.left, 0, bars.right, kb)
+            root.setPadding(dp(14), dp(10), dp(14), dp(10) + if (kb == 0) bars.bottom else 0)
+            val h = PanelLayout.height(v.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels, bars.top, kb, HEIGHT, dp(GAP))
+            val lp = root.layoutParams
+            if (lp.height != h) { lp.height = h; root.layoutParams = lp }
+            insets
+        }
+        frame.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) v.post { androidx.core.view.ViewCompat.requestApplyInsets(v) }   // first layout, rotation
+        }
+        // When the input grows a line, the list shrinks: keep its newest message in view.
+        scroll.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top < oldBottom - oldTop) scroll.post { scroll.scrollTo(0, list.height) }
+        }
+        setContentView(frame)
         render()
     }
 
@@ -131,7 +157,7 @@ class PanelActivity : AppCompatActivity() {
         ))
         for (l in lines) list.addView(bubble(l))
         if (PanelChat.waiting(site)) list.addView(note("Keel is working…"))
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        scroll.post { scroll.scrollTo(0, list.height) }   // not fullScroll: that takes focus from the input
     }
 
     private fun note(text: String) = TextView(this).apply {
@@ -162,6 +188,7 @@ class PanelActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_TAB = "tab"
         private const val HEIGHT = 0.5
+        private const val GAP = 24   // dp kept clear above the panel, so the page still shows
         private const val SHOWN = 80
         private const val ACCENT = 0xFF0F6E66.toInt()
     }
