@@ -218,6 +218,21 @@ rep $STR '    <string name="inactive_tabs_title">Inactive tabs</string>' '    <s
 rep $STR '    <string name="inactive_tabs_delete_all">Close all inactive tabs</string>' '    <string name="inactive_tabs_delete_all">Close all off-history tabs</string>'
 rep $STR '    <string name="inactive_tabs_expand_content_description">Expand inactive tabs</string>' '    <string name="inactive_tabs_expand_content_description">Expand off-history tabs</string>'
 rep $STR '    <string name="inactive_tabs_collapse_content_description">Collapse inactive tabs</string>' '    <string name="inactive_tabs_collapse_content_description">Collapse off-history tabs</string>'
+# Long press on the tab grid's + button: New off-history tab / New private tab (Ari, #browser 2026-12-19:
+# "Let's do it as long press on the + tab button instead, and also allow that to open private"; trail/NewTabChooser.kt).
+rep $TT/ui/fab/TabManagerFloatingToolbar.kt '    FloatingActionButton(
+        modifier = Modifier.testTag(TabsTrayTestTag.FAB),
+        icon = {
+            Icon(' '    var seafoxNewTabMenu by remember { mutableStateOf(false) }
+    val seafoxChooser = state.selectedPage == Page.NormalTabs || state.selectedPage == Page.PrivateTabs
+    FloatingActionButton(
+        modifier = Modifier.testTag(TabsTrayTestTag.FAB)
+            .then(if (seafoxChooser) com.arizerner.seafox.trail.longPress { seafoxNewTabMenu = true } else Modifier),
+        icon = {
+            com.arizerner.seafox.trail.NewTabChooser(
+                seafoxNewTabMenu, { seafoxNewTabMenu = false }, onOpenNewNormalTabClicked, onOpenNewPrivateTabClicked,
+            )
+            Icon('
 # A private page's tab shows, copies and shares its own seafox://p/ID link (Ari, #browser: "Why can't the address be the
 # seafox:// link?"); the engine loads https://seafox.arizerner.com/p/ID underneath (trail/TrailRules.privateLink).
 BTM=$F/src/main/java/org/mozilla/fenix/components/toolbar/BrowserToolbarMiddleware.kt
