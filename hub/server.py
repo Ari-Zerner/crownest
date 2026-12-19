@@ -97,8 +97,18 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(data)
         print(f'{self.command} {code} {len(data)}', flush=True)   # never a path, URL or title
 
+    def moved(self, to):   # `to` is one of the fixed shapes matched in do_GET, never free text
+        self.send_response(301)
+        self.send_header('Location', to)
+        self.send_header('Content-Length', '0')
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        print(f'{self.command} 301', flush=True)
+
     def do_GET(self):
         last[0] = time.monotonic()
+        if re.fullmatch(r'/pair/|/p/[0-9a-f]{32}/', self.path):   # every address works with or without a trailing slash (Ari via @apps)
+            return self.moved(self.path[:-1])
         if self.path == '/pair':
             return self.out(200, html=PAGE)
         if re.fullmatch(r'/p/[0-9a-f]{32}', self.path):   # a private page's link: the page itself only ever reaches Seafox, inside the sync

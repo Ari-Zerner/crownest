@@ -77,6 +77,7 @@ try:
             time.sleep(.1)
     c, page = call('/pair')
     assert c == 200 and b'intent://pair' in page
+    assert call('/pair/') == (c, page)
     assert call('/')[0] == call('/v1/sync')[0] == 404
 
     # Pairing: a code works once, unknown and expired ones never, and the answer never says which.
@@ -254,6 +255,8 @@ try:
     code, page = call('/p/' + did)
     assert code == 200 and b'only in Seafox' in page and b'Secret' not in page and b'kind' not in page
     assert call('/p/' + did + 'x')[0] == 404
+    assert call('/p/' + did + '/') == (code, page)   # with a trailing slash too (301 to the bare link)
+    assert call('/p/' + did + 'x/')[0] == 404
     assert 'Secret portrait' in cli('doc', 'list')
     cli('doc', 'rm', link)
     gone = [json.loads(x['payload']) for x in A.sync({})[1]['commands'] if x['do'] == 'doc' and x['id'] != dc['id']]
