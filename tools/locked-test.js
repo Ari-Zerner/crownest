@@ -1,14 +1,20 @@
 // Node test of extension/locked.js with a stand-in for Firefox's response filter. Run: node tools/locked-test.js
 const fs = require("fs"), vm = require("vm"), assert = require("assert");
-let listener, filter, made;
-const ctx = vm.createContext({ Uint8Array, browser: { webRequest: { onBeforeRequest: { addListener(f) { listener = f; } }, filterResponseData() { made = true; return filter; } } } });
-vm.runInContext(fs.readFileSync(__dirname + "/../extension/locked.js", "utf8") + ";globalThis.go=openLockedPages", ctx);
+let listener = null, watched = null, filter, made, asked;
+const onBeforeRequest = { addListener(f, o) { listener = f; watched = o.urls; }, removeListener() { listener = watched = null; } };
+const ctx = vm.createContext({ Uint8Array, URL, setTimeout, clearTimeout, browser: { webRequest: { onBeforeRequest, filterResponseData() { made = true; return filter; } } } });
+for (const f of ["sites.js", "locked.js"]) vm.runInContext(fs.readFileSync(__dirname + "/../extension/" + f, "utf8"), ctx);
+vm.runInContext("globalThis.go=openLockedPages;globalThis.set=setSites", ctx);
 const K = "k".repeat(43), U = "https://share.arizerner.com/trip-1/";
 const MARK = '<meta name="keel-locked" content="2">', OPEN = '<script type="application/json" id="keel-key">', BLOCK = OPEN + "</script>";
 const page = (mark, block) => Buffer.from(`<!doctype html><title>金曜日</title>${mark}<form></form>${block}<script>1</script>${BLOCK}` + "é".repeat(300000));
-async function load(body, { key = K, chunk = 1000, cut = body.length, ...d } = {}) {
+const SITE = "https://share.arizerner.com";
+async function load(body, { key = K, sites = [SITE], chunk = 1000, cut = body.length, ...d } = {}) {
   const out = []; let live = true; made = false;
-  ctx.go(async () => key);
+  ctx.go(async url => (asked = url, key));
+  ctx.set(sites, []);
+  if (!sites.length) { assert.equal(listener, null); return null; }   // no site has a key: no page is even looked at
+  assert.deepEqual([...watched], sites.map(s => s + "/*"));
   filter = { write: b => out.push(Buffer.from(b)), disconnect() { live = false; }, close() { live = false; } };
   await listener({ url: U, requestId: 1, ...d });
   if (!made) return null;
@@ -28,8 +34,15 @@ async function load(body, { key = K, chunk = 1000, cut = body.length, ...d } = {
   await same(Buffer.from(BLOCK + MARK), {}, "mark after the block"); await same(Buffer.alloc(0), {}, "empty");
   const off = async (o, what) => assert.equal(await load(good, o), null, what);
   await off({ key: null }, "no key"); await off({ key: '"</script>' }, "bad key"); await off({ incognito: true }, "private tab");
-  await off({ url: U + "x.html" }, "another file"); await off({ url: "https://share.arizerner.com.evil.example/trip-1/" }, "another host"); await off({ url: U.replace("https", "http") }, "http");
+  await off({ sites: [] }, "no grants"); await off({ sites: ["https://other.arizerner.com"] }, "another site's grant"); await off({ url: "https://share.arizerner.com.evil.example/trip-1/" }, "another host"); await off({ url: U.replace("https", "http") }, "http");
   await off({ originUrl: "https://share.arizerner.com/evil/" }, "from another share page"); await off({ originUrl: "moz-nullprincipal:{1}" }, "from a sealed-off page");
   for (const originUrl of [U, "https://keel.arizerner.com/"]) assert((await load(good, { originUrl })).equals(want), "from " + originUrl);
+  assert((await load(good, { sites: ["https://new.example"], url: "https://new.example/a/b?c" })).equals(want) && asked === "https://new.example/a/b?c", "a host never named here");
+  // Before the first list: every page waits for it, and the key still gets in.
+  vm.runInContext("SITES.key=SITES.sign=null", ctx); ctx.go(async () => K);
+  assert.deepEqual([...watched], ["https://*/*"]);
+  made = false; const p = listener({ url: U, requestId: 1 }); assert(!made); ctx.set([SITE], []); await p; assert(made, "waited for the list");
+  vm.runInContext("SITES.key=SITES.sign=null", ctx); made = false; const t = Date.now();
+  await listener({ url: U, requestId: 1 }); assert(!made && Date.now() - t < 2500, "no list: the page loads anyway");
   console.log("locked.js ok");
 })().catch(e => { console.error(e.message || e); process.exit(1); });

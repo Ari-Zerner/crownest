@@ -19,6 +19,7 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
   if (tabId === undefined || sender.frameId !== 0) return { ok: false, note: "no tab" };
   const host = new URL(sender.url).host;
   switch (msg.op) {
+    case "sign": return signRequest(msg, sender, (url, grant, challenge) => askSeafox({ op: "grant-sign", url, grant, challenge }, 5000));
     case "apply": {
       try {
         await apply(tabId, msg.change);
@@ -93,10 +94,19 @@ browser.webRequest.onBeforeRequest.addListener(details => {
   return {};
 }, { urls: ["https://seafox.arizerner.com/p/*", "https://crownest.arizerner.com/p/*"], types: ["main_frame"] }, ["blocking"]);
 
-openLockedPages(async id => {
-  const p = await Promise.race([
-    browser.runtime.sendNativeMessage("seafox_bg", { op: "share-key", id }),
-    new Promise(ok => setTimeout(ok, 2000)),   // no answer: the password form, rather than a hang
-  ]);
-  return p && p.k || null;
-});
+// Which sites have a grant: Seafox says so over this port when it opens, and again whenever the list changes.
+function hearSites(tries = 0) {
+  const again = () => { if (tries < 5) setTimeout(() => hearSites(tries + 1), 2000 * (tries + 1)); };
+  try {
+    const port = browser.runtime.connectNative("seafox_bg");
+    port.onMessage.addListener(m => { if (m && m.op === "sites") { tries = 0; setSites(m.key, m.sign); } });
+    port.onDisconnect.addListener(again);
+  } catch (e) { again(); }
+}
+hearSites();
+
+const askSeafox = (msg, ms) => Promise.race([
+  browser.runtime.sendNativeMessage("seafox_bg", msg),
+  new Promise(ok => setTimeout(ok, ms)),   // no answer: the page's own password or sign-in, rather than a hang
+]);
+openLockedPages(async url => ((await askSeafox({ op: "grant-key", url }, 2000)) || {}).k || null);

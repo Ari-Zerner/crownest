@@ -7,5 +7,5 @@ V=$(curl -sI https://github.com/mozilla/geckodriver/releases/latest | tr -d '\r'
 miss(){ ldd firefox/*.so firefox/firefox 2>/dev/null | awk '/not found/{print $1}' | sort -u; }
 for i in 1 2 3; do M=$(miss | grep -v -E "^lib(moz|xul|nss|nspr|ssl3|smime|plc|plds|lgpl|gkcodecs)" || true); [ -n "$M" ] || break; echo "missing:" $M; for l in $M; do $SUDO dnf install -y -q "$l()(64bit)" 2>&1 | tail -1 || true; done; done
 firefox/firefox --version || true; firefox/firefox -headless -screenshot /tmp/x.png about:blank 2>&1 | tail -3 || true
-python3 -m venv v && v/bin/pip -q install selenium
+python3 -m venv v && v/bin/pip -q install selenium cryptography
 v/bin/python t.py

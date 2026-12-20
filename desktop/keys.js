@@ -13,14 +13,14 @@ async function sha256hex(bytes) {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x => x.toString(16).padStart(2, "0")).join("");
 }
 
-function idb(op) {
+function idb(op, name = "device") {
   return new Promise((ok, fail) => {
     const r = indexedDB.open("seafox-keys", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("k");
     r.onerror = () => fail(r.error);
     r.onsuccess = () => {
       const tx = r.result.transaction("k", op.write ? "readwrite" : "readonly");
-      const q = op.write ? tx.objectStore("k").put(op.value, "device") : tx.objectStore("k").get("device");
+      const q = op.write ? tx.objectStore("k").put(op.value, name) : tx.objectStore("k").get(name);
       q.onsuccess = () => ok(q.result);
       q.onerror = () => fail(q.error);
     };
@@ -66,6 +66,27 @@ async function signDevice(text, trial) {
   if (!pair) return null;
   const raw = new Uint8Array(await crypto.subtle.sign(SIGN, pair.privateKey, new TextEncoder().encode(text)));
   return b64(rawToDer(raw));
+}
+
+let signer = null;
+/** The key that answers "is this Ari's Seafox?" (SITE-SIGN.md): its own, never the one that signs the sync. */
+async function signerPair() {
+  signer = signer || (async () => {
+    let pair = await idb({}, "signer");
+    if (!pair) { pair = await crypto.subtle.generateKey(ALG, false, ["sign", "verify"]); await idb({ write: true, value: pair }, "signer"); }
+    return pair;
+  })().catch(e => { signer = null; throw e; });
+  return signer;
+}
+/** Its public half (SPKI, base64), which the box lists for Ari's servers. */
+async function signerKey() { return b64(await crypto.subtle.exportKey("spki", (await signerPair()).publicKey)); }
+
+/** The answer to a site's challenge; the same statement as on the phone (trail/GrantStore.kt). */
+async function signStatement(origin, grant, challenge, time) {
+  const expires = time + 60000, id = (await sha256hex(new TextEncoder().encode(await signerKey()))).slice(0, 32);
+  const text = ["seafox-site-sign v1", origin, grant, challenge, time, expires, id].join("\n");
+  const raw = new Uint8Array(await crypto.subtle.sign(SIGN, (await signerPair()).privateKey, new TextEncoder().encode(text)));
+  return { v: 1, grant, challenge, time, expires, signer: id, sig: b64(rawToDer(raw)) };
 }
 
 let boxKey = null;

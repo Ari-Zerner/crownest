@@ -11,6 +11,9 @@
   seafox-tabs change TAB [--css F] [--js F] [--note T] [--sticky]   change that page, on Ari's request (signed; 1 day)
   seafox-tabs reply TEXT                answer Ari in Seafox's Keel panel (signed)
   seafox-tabs chat [--n 30]             the Keel panel's conversation
+  seafox-tabs grant add ID --type sign|key --origin https://HOST [--path P] [--force]   let a site of Ari's recognise Ari's
+                                          Seafox (SITE-SIGN.md; a key comes on stdin);  grant rm ID;  grant list
+  seafox-tabs sharekey set ID < KEY     a locked share page's key (share-page's);  sharekey gone ID;  sharekey list
   seafox-tabs unpair DEVICE
   seafox-tabs ingest                    store what the web side received (run by seafox-tabs-ingest.path)"""
 import argparse, base64, pathlib, fcntl, hashlib, json, os, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time
@@ -52,13 +55,22 @@ def db():
     CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
     CREATE TABLE IF NOT EXISTS later(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
     CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, made INT, title TEXT, by TEXT, html TEXT, gone INT DEFAULT 0);
-    CREATE TABLE IF NOT EXISTS share_keys(id TEXT PRIMARY KEY, t INT, k TEXT);
+    CREATE TABLE IF NOT EXISTS grants(id TEXT PRIMARY KEY, rev INT UNIQUE, type TEXT, origin TEXT, path TEXT, data TEXT, gone INT DEFAULT 0);
     CREATE TABLE IF NOT EXISTS shortcuts(id INT PRIMARY KEY, t INT, text TEXT);
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN app TEXT')   # the phone's app version and whether Android compiled it ahead of time
     if 'can' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
         c.execute('ALTER TABLE devices ADD COLUMN can TEXT')   # what the phone's Seafox can take, e.g. "doc" (an older one rejects it)
+    if 'signer' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
+        c.execute('ALTER TABLE devices ADD COLUMN signer TEXT')   # public half of the key that answers sites (SITE-SIGN.md)
+        c.execute('ALTER TABLE devices ADD COLUMN grants_sent TEXT')
+    if c.execute("SELECT 1 FROM sqlite_master WHERE name='share_keys'").fetchone():   # 2026-12-20's first version: now grants
+        with c:
+            c.execute('BEGIN IMMEDIATE')
+            for r in c.execute('SELECT id, k FROM share_keys').fetchall():
+                put_grant(c, SHARE + r['id'], 'key', SHARE_ORIGIN, f"/{r['id']}/", {'k': r['k']})
+            c.execute('DROP TABLE share_keys')
     return c
 
 
@@ -75,6 +87,26 @@ def publish(c):
             json.dump(obj, f)
         os.chown(tmp, -1, gid)
         os.rename(tmp, f'{PUB}/{name}')
+    publish_signers(c)
+
+
+def signer_id(key):
+    return hashlib.sha256(key.encode()).hexdigest()[:32]
+
+
+def publish_signers(c):
+    """What Ari's own servers check a Seafox's answer against (SITE-SIGN.md): paired devices' public keys and the sites that
+    may ask. Public information, readable by every user on the box; an unpaired device or a removed grant is gone at once."""
+    obj = {'v': 1, 'signers': {signer_id(r['signer']): r['signer'] for r in c.execute('SELECT signer FROM devices WHERE signer IS NOT NULL')},
+           'grants': {r['id']: r['origin'] for r in c.execute("SELECT id, origin FROM grants WHERE type='sign' AND NOT gone")}}
+    d = ROOT + '/signers'
+    os.makedirs(d, exist_ok=True)
+    os.chmod(d, 0o755)
+    tmp = d + '/.signers.json.tmp'
+    with open(tmp, 'w') as f:
+        os.fchmod(f.fileno(), 0o644)
+        json.dump(obj, f)
+    os.rename(tmp, d + '/signers.json')
 
 
 def tell(msg, wait=True, now_=False):
@@ -195,8 +227,8 @@ def store_sync(c, m):
         if row:
             send_shortcuts(c, dev, row['text'])
     if 'sharekeys' in can and 'sharekeys' not in was:   # new here, or just updated: every locked share page's key
-        for r in c.execute('SELECT id, k FROM share_keys').fetchall():
-            send_share_key(c, dev, r['id'], r['k'])
+        for r in c.execute('SELECT * FROM grants').fetchall():
+            send_grant(c, dev, can, r)
     if isinstance(d.get('tabs'), list):
         c.execute('DELETE FROM tabs WHERE device=?', (dev,))
         c.execute('DELETE FROM groups WHERE device=?', (dev,))
@@ -270,8 +302,14 @@ def store_sync(c, m):
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
                   (now(), int(a.get('ok') is True), text(a.get('note'), 200), text(a.get('id'), 40), dev))
-    if acks:   # delivered: share_keys has the key, the command needn't
-        c.execute("UPDATE commands SET body='{\"do\": \"sharekey\"}' WHERE done IS NOT NULL AND body LIKE '{\"do\": \"sharekey\", %'")
+    if acks:   # delivered: the grants table has the key, the command needn't
+        for kind in ('sharekey', 'grant'):
+            c.execute('UPDATE commands SET body=? WHERE done IS NOT NULL AND body LIKE ?', (json.dumps({'do': kind}), f'{{"do": "{kind}", %'))
+    if 'grants' in can:
+        if re.fullmatch(r'[0-9a-f]{64}', text(d.get('grants'), 65)):
+            check_grants(c, dev, can, d['grants'])
+        if good_signer(d.get('signer')) and c.execute('UPDATE devices SET signer=? WHERE id=? AND signer IS NOT ?', (d['signer'], dev, d['signer'])).rowcount:
+            counts.append('signer')
     log(f"sync {dev[:8]} {' '.join(counts)} visits={len(visits)} acks={len(acks)} failed={sum(a.get('ok') is not True for a in acks)}")
 
 
@@ -564,40 +602,130 @@ def send_shortcuts(c, dev, sc):
     signed(c, dev, 'shortcuts', {'text': sc})
 
 
-def send_share_key(c, dev, page, k):
-    # Only the newest word on a page matters: drop any older one still waiting for this device.
-    for r in c.execute("SELECT id, body FROM commands WHERE device=? AND done IS NULL AND body LIKE '{\"do\": \"sharekey\"%'", (dev,)).fetchall():
-        if json.loads(json.loads(r['body'])['payload'])['page'] == page:
+# Grants: which sites may recognise Ari's Seafox (Ari, #apps 2026-12-20: "Can we generalize the Seafox signing so similar checks
+# in the future don't need an update?"). "key": Seafox hands one locked page its key. "sign": Seafox signs the site's challenge.
+# Every change, removals included, takes the next number from one counter; Seafox refuses anything older than what it holds.
+GRANT_ID = re.compile(r'[a-z0-9][a-z0-9._-]{0,99}')
+GRANT_PATH = re.compile(r'/[A-Za-z0-9._~%/-]{0,200}\*?')
+SHARE, SHARE_ORIGIN = 'share:', 'https://share.arizerner.com'   # share-page's locked pages: grants share:ID, kept by `sharekey`
+# Ari's domains (ACCOUNTS.md), fixed here on purpose. Adding one is a reviewed change to this file.
+OWN_HOST = re.compile(r'([a-z0-9-]+\.)+arizerner\.com|(www\.)?(aricooks\.com|purplewizard\.events|a2zstudio\.dev)')
+SHARED_HOSTS = ('app.arizerner.com', 'share.arizerner.com')   # any page there could ask, so a sign grant is for all of them
+
+
+def put_grant(c, gid, kind, origin, path, data):
+    """Write the new state of a grant (kind None: removed) under the next revision. Call inside BEGIN IMMEDIATE."""
+    # At least the time, so a database restored from a backup still counts on from where Seafox is.
+    rev = max((c.execute('SELECT max(rev) FROM grants').fetchone()[0] or 0) + 1, now())
+    c.execute('INSERT OR REPLACE INTO grants VALUES(?,?,?,?,?,?,?)', (gid, rev, kind, origin, path, json.dumps(data) if data else None, int(not kind)))
+    return c.execute('SELECT * FROM grants WHERE id=?', (gid,)).fetchone()
+
+
+def send_grant(c, dev, can, g):
+    """Queue a grant's current state for one Seafox, if it takes it. Only the newest word matters: drop an older one still waiting."""
+    if 'grants' in can:
+        kind, field, name = 'grant', 'grant', g['id']
+        fields = {'gone': True} if g['gone'] else {'v': 1, 'type': g['type'], 'origin': g['origin'], 'path': g['path'],
+                                                  **({'data': json.loads(g['data'])} if g['data'] else {})}
+        fields['rev'] = g['rev']
+    elif 'sharekeys' in can and g['id'].startswith(SHARE):   # a Seafox from before grants
+        kind, field, name = 'sharekey', 'page', g['id'].removeprefix(SHARE)
+        fields = {'gone': True} if g['gone'] else {'k': json.loads(g['data'])['k']}
+    else:
+        return False
+    for r in c.execute('SELECT id, body FROM commands WHERE device=? AND done IS NULL AND body LIKE ?', (dev, f'{{"do": "{kind}"%')).fetchall():
+        if json.loads(json.loads(r['body'])['payload'])[field] == name:
             c.execute('DELETE FROM commands WHERE id=?', (r['id'],))
-    signed(c, dev, 'sharekey', {'page': page, 'k': k} if k else {'page': page, 'gone': True})
+    signed(c, dev, kind, {field: name, **fields})
+    return True
+
+
+def check_grants(c, dev, can, has):
+    """[has] is a hash of what that Seafox holds. If it isn't this list (new, reinstalled, or something went missing), send it
+    all, removals included; the same difference at most once a day, as a Seafox may refuse something for good."""
+    rows = c.execute('SELECT * FROM grants ORDER BY id').fetchall()
+    want = hashlib.sha256(''.join(f"{r['id']} {r['rev']}\n" for r in sorted(rows, key=lambda r: r['id'])).encode()).hexdigest()
+    c.execute("DELETE FROM commands WHERE device=? AND done IS NULL AND body LIKE '{\"do\": \"sharekey\"%'", (dev,))
+    waiting = c.execute("SELECT 1 FROM commands WHERE device=? AND done IS NULL AND body LIKE '{\"do\": \"grant\"%'", (dev,)).fetchone()
+    sent = c.execute('SELECT grants_sent FROM devices WHERE id=?', (dev,)).fetchone()[0]
+    before, _, t = (sent or '').partition(' ')
+    if has == want or waiting or before == has + want and now() - int(t) < DAY:
+        return
+    for r in rows:
+        send_grant(c, dev, can, r)
+    c.execute('UPDATE devices SET grants_sent=? WHERE id=?', (f'{has + want} {now()}', dev))
+
+
+def good_signer(k):
+    try:
+        key = serialization.load_der_public_key(base64.b64decode(k, validate=True))
+        return isinstance(key, ec.EllipticCurvePublicKey) and key.curve.name == 'secp256r1' and \
+            base64.b64encode(key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode() == k
+    except (TypeError, ValueError):
+        return False
+
+
+def change_grant(gid, kind, origin=None, path=None, data=None):
+    """Write it, send it to every Seafox that takes it, and say to how many."""
+    c = db()
+    with c:
+        c.execute('BEGIN IMMEDIATE')
+        if kind == 'key':
+            other = c.execute("SELECT id FROM grants WHERE type='key' AND NOT gone AND origin=? AND path=? AND id<>?", (origin, path, gid)).fetchone()
+            if other:
+                sys.exit(f"{other['id']} already has that page's key")
+        g = put_grant(c, gid, kind, origin, path, data)
+        n = sum(send_grant(c, r['id'], (r['can'] or '').split(), g) for r in c.execute('SELECT id, can FROM devices').fetchall())
+    publish(c)
+    log(f"grant {kind or 'removed'}")
+    return n
+
+
+def key_from_stdin():
+    k = sys.stdin.read(200).strip()
+    if not re.fullmatch(r'[A-Za-z0-9_-]{43}', k):
+        sys.exit('the key must come on stdin: 32 bytes as base64url, 43 characters')
+    return k
+
+
+def grant(a):
+    """Which sites may recognise Ari's Seafox, and how. Takes effect on servers at once, on each Seafox at its next sync."""
+    if a.action == 'list':
+        for r in db().execute('SELECT * FROM grants WHERE NOT gone ORDER BY id'):
+            print(r['id'], r['type'], r['origin'] + r['path'])
+        return
+    if not GRANT_ID.fullmatch(a.id or ''):
+        sys.exit('give the grant an id: lowercase letters, digits, dot, dash (locked share pages: seafox-tabs sharekey)')
+    if a.action == 'rm':
+        known = db().execute('SELECT 1 FROM grants WHERE id=? AND NOT gone', (a.id,)).fetchone()
+        n = change_grant(a.id, None)
+        return print(f"{'removed' if known else 'no such grant here; its removal goes out anyway'}: {n} Seafox at the next sync")
+    if not a.type:
+        sys.exit('give --type key or sign')
+    host = (a.origin or '').removeprefix('https://')
+    if a.origin != 'https://' + host or not OWN_HOST.fullmatch(host):
+        sys.exit("--origin must be https:// and one of Ari's own hosts, nothing after it")
+    if a.type == 'sign' and host in SHARED_HOSTS and not a.force:
+        sys.exit(f'many apps or pages share {host}, and any of them could ask: give the app its own host, or --force')
+    path = a.path or ('/*' if a.type == 'sign' else '')
+    if not GRANT_PATH.fullmatch(path) or a.type == 'key' and path.endswith('*'):
+        sys.exit('--path: one path, or for sign a prefix ending in *')
+    n = change_grant(a.id, a.type, a.origin, path, {'k': key_from_stdin()} if a.type == 'key' else None)
+    print(f'granted {a.type} to {a.origin}{path}: {n} Seafox at the next sync')
 
 
 def sharekey(a):
     """Keys to locked share pages (share-page calls this): Ari's Seafox opens those pages without the password. The key comes
-    on stdin, never as an argument, and is never printed or logged."""
-    c = db()
+    on stdin, never as an argument, and is never printed or logged. Each is a "key" grant underneath."""
     if a.action == 'list':
-        for r in c.execute('SELECT id FROM share_keys ORDER BY id'):
-            print(r['id'])
+        for r in db().execute("SELECT id FROM grants WHERE id LIKE 'share:%' AND NOT gone ORDER BY id"):
+            print(r['id'].removeprefix(SHARE))
         return
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', a.id or ''):
         sys.exit('usage: seafox-tabs sharekey set ID < KEY | sharekey gone ID | sharekey list')
-    k = None
-    if a.action == 'set':
-        k = sys.stdin.read(200).strip()
-        if not re.fullmatch(r'[A-Za-z0-9_-]{43}', k):
-            sys.exit('the key must come on stdin: 32 bytes as base64url, 43 characters')
-    with c:
-        if k:
-            c.execute('INSERT OR REPLACE INTO share_keys VALUES(?,?,?)', (a.id, now(), k))
-        else:
-            c.execute('DELETE FROM share_keys WHERE id=?', (a.id,))
-        devs = [r['id'] for r in c.execute('SELECT id, can FROM devices').fetchall() if 'sharekeys' in (r['can'] or '').split()]
-        for dev in devs:
-            send_share_key(c, dev, a.id, k)
-    publish(c)
-    log('share key ' + ('set' if k else 'removed'))
-    print(f"{'kept' if k else 'removed'}; goes to {len(devs)} Seafox at the next sync" if devs else
+    k = key_from_stdin() if a.action == 'set' else None
+    n = change_grant(SHARE + a.id, 'key' if k else None, SHARE_ORIGIN, f'/{a.id}/', {'k': k} if k else None)
+    print(f"{'kept' if k else 'removed'}; goes to {n} Seafox at the next sync" if n else
           'kept; no Seafox takes these yet, each gets it once updated' if k else 'removed')
 
 
@@ -748,13 +876,15 @@ def unpair(a):
         sys.exit('give the device id from status')
     c = db()
     with c:
+        for r in c.execute('SELECT id FROM devices WHERE id LIKE ?', (a.device + '%',)).fetchall():
+            c.execute('DELETE FROM commands WHERE device=? AND done IS NULL', (r['id'],))
         n = c.execute('DELETE FROM devices WHERE id LIKE ?', (a.device + '%',)).rowcount
     publish(c)
     log(f'unpaired {n}')
     print(f'unpaired {n}')
-    keys = [r['id'] for r in c.execute('SELECT id FROM share_keys ORDER BY id')]
+    keys = [r['id'].removeprefix(SHARE) for r in c.execute("SELECT id FROM grants WHERE type='key' AND NOT gone ORDER BY id")]
     if n and keys:
-        print('That device still holds the keys to these locked share pages. If it was lost, change their passwords: ' + ', '.join(keys))
+        print('That device still holds the keys to these locked pages. If it was lost, change their passwords: ' + ', '.join(keys))
 
 
 if __name__ == '__main__':
@@ -787,6 +917,12 @@ if __name__ == '__main__':
     S.add_parser('later', help='tabs Ari saved for later').add_argument('--n', type=int, default=100)
     x = S.add_parser('sharekey', help="keys to locked share pages (share-page's)")
     x.add_argument('action', choices=('set', 'gone', 'list')); x.add_argument('id', nargs='?')
+    x = S.add_parser('grant', help="which sites may recognise Ari's Seafox (SITE-SIGN.md)")
+    x.add_argument('action', choices=('add', 'rm', 'list')); x.add_argument('id', nargs='?')
+    x.add_argument('--type', choices=('key', 'sign'))
+    x.add_argument('--origin', help='https://host, one of Ari\'s')
+    x.add_argument('--path', help='one path, or a prefix ending in * (sign only; default /*)')
+    x.add_argument('--force', action='store_true', help='sign, on a host many apps or pages share')
     x = S.add_parser('doc', help='private pages only Seafox can open')
     x.add_argument('action', choices=['publish', 'rm', 'list'])
     x.add_argument('arg', nargs='?', help='the file to publish, or the id/link to remove')

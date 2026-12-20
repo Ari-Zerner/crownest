@@ -355,12 +355,103 @@ try:
     key.public_key().verify(base64.b64decode(x['sig']), x['payload'].encode(), ec.ECDSA(hashes.SHA256()))
     p = json.loads(x['payload'])
     assert 'tabs' not in x and p['tabs'] == ['t9'] and p['do'] == 'close' and p['id'] == x['id'] and p['device'] == A.id, (x, p)
+    # Grants: the same keys, and sites Seafox may answer. A Seafox that says what it holds gets the whole list when that differs.
+    class Seafox(Phone):
+        def __init__(s):
+            super().__init__()
+            s.held, s.sk = {}, ec.generate_private_key(ec.SECP256R1())
+            s.signer = base64.b64encode(s.sk.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
+
+        def has(s):
+            return hashlib.sha256(''.join(f'{i} {s.held[i]["rev"]}\n' for i in sorted(s.held)).encode()).hexdigest()
+
+        def round(s, take=True, **x):
+            """One sync: the grants it was sent, taken and acknowledged."""
+            full = {'can': ['doc', 'grants'], 'grants': s.has(), 'signer': s.signer, **x}
+            s.sync(full); cli('ingest')
+            cs = [x for x in s.sync(full)[1]['commands'] if x['do'] in ('grant', 'sharekey')]
+            ps = [json.loads(x['payload']) for x in cs]
+            for c, p in zip(cs, ps):
+                key.public_key().verify(base64.b64decode(c['sig']), c['payload'].encode(), ec.ECDSA(hashes.SHA256()))
+                assert p['device'] == s.id and p['do'] == 'grant'
+                if take and p['rev'] > s.held.get(p['grant'], {'rev': 0})['rev']:
+                    s.held[p['grant']] = p
+            if take and cs:
+                s.sync({**full, 'grants': s.has(), 'acks': [{'id': c['id'], 'ok': True} for c in cs]}); cli('ingest')
+            return {p['grant']: p for p in ps}
+
+    G = Seafox()   # (straight into the spool: the rate-limit test above has used up the web side's pairings)
+    (R / 'spool/1-pair-x.json').write_text(json.dumps({'code': new_code(), 'key': G.pub, 'name': 'Pixel'}))
+    cli('ingest')
+    got = G.round()
+    assert got['share:trip-1']['data'] == {'k': k2} and got['share:trip-1']['path'] == '/trip-1/' and got['share:trip-1']['origin'] == 'https://share.arizerner.com'
+    assert got['share:trip-2']['gone'] is True and 'data' not in got['share:trip-2'] and len(got) == 2   # a removal is sent, not left out
+    assert G.round() == {}
+    for bad in (['x'], ['x', '--type', 'sign'], ['X', '--type', 'sign', '--origin', 'https://tasks.arizerner.com'], ['share:x', '--type', 'sign', '--origin', 'https://tasks.arizerner.com'],
+                *[['x', '--type', 'sign', '--origin', o] for o in ('http://tasks.arizerner.com', 'tasks.arizerner.com', 'https://tasks.arizerner.com/', 'https://tasks.arizerner.com:8443', 'https://evil.example',
+                  'https://arizerner.com.evil.example', 'https://evilarizerner.com', 'https://u@tasks.arizerner.com', 'https://tasks.arizerner.com\n', 'https://notaricooks.com', 'https://app.arizerner.com', 'https://share.arizerner.com')],
+                ['x', '--type', 'sign', '--origin', 'https://tasks.arizerner.com', '--path', 'x'], ['x', '--type', 'key', '--origin', 'https://tasks.arizerner.com'],
+                ['x', '--type', 'key', '--origin', 'https://tasks.arizerner.com', '--path', '/a/*'], ['x', '--type', 'key', '--origin', 'https://share.arizerner.com', '--path', '/trip-1/']):
+        cli('grant', 'add', *bad, ok=False, stdin=k1)
+    cli('grant', 'add', 'shared', '--type', 'sign', '--origin', 'https://app.arizerner.com', '--force')
+    cli('grant', 'add', 'cook', '--type', 'key', '--origin', 'https://www.aricooks.com', '--path', '/menu/', stdin=k1)
+    cli('grant', 'add', 'site', '--type', 'sign', '--origin', 'https://tasks.arizerner.com')
+    out = cli('grant', 'list')
+    assert 'site sign https://tasks.arizerner.com/*\n' in out and 'cook key https://www.aricooks.com/menu/\n' in out and k1 not in out
+    got = G.round()
+    assert set(got) == {'shared', 'cook', 'site'} and got['cook']['data'] == {'k': k1} and 'data' not in got['site'] and got['site']['v'] == 1
+    revs = [got[x]['rev'] for x in ('shared', 'cook', 'site')]
+    assert revs == sorted(set(revs)) and revs[0] > max(G.held['share:trip-1']['rev'], G.held['share:trip-2']['rev'])
+    cli('grant', 'rm', 'shared'); cli('grant', 'add', 'shared', '--type', 'sign', '--origin', 'https://app.arizerner.com', '--force'); cli('grant', 'rm', 'shared')
+    got = G.round()
+    assert list(got) == ['shared'] and got['shared']['gone'] and got['shared']['rev'] > revs[2]   # only the newest word waits
+    G.held = {}   # reinstalled: everything again, once
+    assert len(G.round(take=False)) == 5
+    G.sync({'acks': [{'id': c['id'], 'ok': False} for c in G.sync({})[1]['commands']]}); cli('ingest')
+    assert G.round(take=False) == {}   # it refused them all: not sent for ever
+    q = sqlite3.connect(R / 'private/trail.db')
+    q.execute("UPDATE devices SET grants_sent=substr(grants_sent, 1, 129) || '1' WHERE id=?", (G.id,)); q.commit(); q.close()
+    assert len(G.round()) == 5 and G.round() == {}   # but tried again the next day
+    rows = sqlite3.connect(R / 'private/trail.db').execute('SELECT body FROM commands').fetchall()
+    assert not any(k1 in r[0] or k2 in r[0] for r in rows)
+    got = cli('sharekey', 'set', 'trip-3', stdin=k1)
+    assert '2 Seafox' in got and [p['page'] for p in waits(A)] == ['trip-3'] and list(G.round()) == ['share:trip-3']   # an older Seafox still gets sharekey
+    cli('sharekey', 'gone', 'trip-3')
+
+    # What servers read: paired devices' answering keys and standing sign grants, good with the real checker until unpaired.
+    sys.path.insert(0, str(HERE.parent / 'server'))
+    from seafox_sign import SeafoxSign
+    sf = R / 'signers/signers.json'
+    assert oct(sf.stat().st_mode)[-3:] == '644' and oct(sf.parent.stat().st_mode)[-3:] == '755'
+    assert json.loads(sf.read_text()) == {'v': 1, 'signers': {hashlib.sha256(G.signer.encode()).hexdigest()[:32]: G.signer}, 'grants': {'site': 'https://tasks.arizerner.com'}}
+    for junk in ('x', 7, None, k1, base64.b64encode(ec.generate_private_key(ec.SECP384R1()).public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()):
+        G.round(signer=junk)
+        assert G.signer in sf.read_text()
+    S = SeafoxSign('site', 'https://tasks.arizerner.com', sf)
+
+    def asks():
+        ch, t, me = S.challenge('s'), int(time.time() * 1000), hashlib.sha256(G.signer.encode()).hexdigest()[:32]
+        sig = G.sk.sign(f'seafox-site-sign v1\nhttps://tasks.arizerner.com\nsite\n{ch}\n{t}\n{t + 60000}\n{me}'.encode(), ec.ECDSA(hashes.SHA256()))
+        return S.check('s', {'v': 1, 'grant': 'site', 'challenge': ch, 'time': t, 'expires': t + 60000, 'signer': me, 'sig': base64.b64encode(sig).decode()})
+    assert asks()
+    cli('grant', 'rm', 'site')
+    assert not asks()   # at once, before any sync
+    cli('grant', 'add', 'site', '--type', 'sign', '--origin', 'https://tasks.arizerner.com')
+    assert asks()
+    out = cli('unpair', G.id[:8])
+    assert 'cook, trip-1' in out and not asks() and G.signer not in sf.read_text()
+    q = sqlite3.connect(R / 'private/trail.db')
+    assert not q.execute('SELECT 1 FROM commands WHERE device=? AND done IS NULL', (G.id,)).fetchone()
+    # The first version's table of keys becomes grants, once.
+    q.execute('CREATE TABLE share_keys(id TEXT PRIMARY KEY, t INT, k TEXT)'); q.execute('INSERT INTO share_keys VALUES(?,1,?)', ('old_Page', k1)); q.commit(); q.close()
+    assert cli('sharekey', 'list') == 'old_Page\ntrip-1\n' == cli('sharekey', 'list')
+
     out = cli('unpair', A.id[:8])
     assert 'trip-1' in out and 'change their passwords' in out, out
     assert A.sync({})[0] == 401
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()
-    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', 'Secret', 'portrait', 'trip-', k1, k2, first, late))
+    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', 'Secret', 'portrait', 'trip-', 'cook', 'tasks.arizerner', 'old_Page', k1, k2, first, late))
     # install.sh's once-only rename block must name the crownest units, never the live seafox ones (@ops's catch).
     inst = (HERE / 'install.sh').read_text()
     once = inst[inst.index('# The rename, once'):inst.index('rm -f /etc/caddy/conf.d/crownest.caddy')]

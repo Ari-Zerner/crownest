@@ -2,6 +2,8 @@ package com.arizerner.seafox.trail
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import java.util.concurrent.ConcurrentHashMap
 import mozilla.components.browser.state.selector.selectedTab
 import org.mozilla.fenix.ext.components
@@ -27,6 +29,8 @@ object SeafoxExtension {
     private val logger = Logger("SeafoxExtension")
 
     @Volatile private var ext: WebExtension? = null
+    @Volatile private var background: Port? = null
+    private var told: Pair<Port, String>? = null
     private val ports = ConcurrentHashMap<EngineSession, Port>()
     private val waiting = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private var next = 0
@@ -37,12 +41,18 @@ object SeafoxExtension {
             ID, URL,
             onSuccess = {
                 ext = it
+                Grants.changed = { tellSites(app) }
                 it.registerBackgroundMessageHandler("seafox_bg", object : MessageHandler {
+                    // The background script keeps one port open, to hear which sites have a grant.
+                    override fun onPortConnected(port: Port) { background = port; tellSites(app) }
+                    override fun onPortDisconnected(port: Port) { background = null }
+
                     override fun onMessage(message: Any, source: EngineSession?): Any? {
                         val m = message as? JSONObject ?: return null
                         return when (m.optString("op")) {
                             "panel" -> { openPanel(app, m.optString("url")); null }
-                            "share-key" -> ShareKeys.get(app, m.optString("id")) ?: run { Trail.get(app).fetchSoon(); null }   // not here (yet): a reload can have it
+                            "grant-key" -> Grants.key(app, m.optString("url")) ?: run { Trail.get(app).fetchSoon(); null }   // not here (yet): a reload can have it
+                            "grant-sign" -> Grants.sign(app, m.optString("url"), m.optString("grant"), m.optString("challenge"))
                             "doc" -> PrivatePages.get(app, m.optString("id")) ?: JSONObject().put("missing", true).also { Trail.get(app).fetchSoon() }
                             else -> null
                         }
@@ -51,6 +61,17 @@ object SeafoxExtension {
             },
             onError = { logger.error("install failed", it) },
         )
+    }
+
+    /** Tell the extension which sites have a grant: when it starts, and whenever the list or the sync switch changes. */
+    fun tellSites(context: Context) {
+        val app = context.applicationContext
+        Handler(Looper.getMainLooper()).post {
+            val port = background ?: return@post
+            val sites = runCatching { Grants.sites(app) }.getOrNull() ?: return@post
+            if (told == port to sites.toString()) return@post
+            runCatching { port.postMessage(sites) }.onSuccess { told = port to sites.toString() }
+        }
     }
 
     /** The Keel button on one of Ari's apps was tapped: open the panel over the selected tab, if it's that page. */

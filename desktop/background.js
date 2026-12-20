@@ -111,7 +111,8 @@ async function round() {
   const acks = (await get("acks")) || [];
   const keep = await laterKeep();
   const keepNow = keep.join(",");
-  const body = { v: 1, can: ["doc", "desktop", "seafoxlink", "shortcuts", "sharekeys"], visits, acks };
+  const body = { v: 1, can: ["doc", "desktop", "seafoxlink", "shortcuts", "grants"], visits, acks,
+    grants: await grantsDigest((await get("grants")) || {}), signer: await signerKey().catch(() => null) };
   if (tabsNow !== sentTabs) body.tabs = tabs, body.groups = [];
   if (out.length) body.pages = out;
   if (said.length) body.said = said;
@@ -207,15 +208,10 @@ async function run(c) {
       await put("shortcuts", { text: p.text, made: p.made });
       return "saved";
     }
-    case "sharekey": {   // the key to a locked share page (locked.js); a dropped one leaves its time, so a late older key can't return
-      const p = await open(c, "sharekey", DOC_AGE);
-      if (!/^[A-Za-z0-9_-]{1,100}$/.test(p.page)) throw new Error("bad page id");
-      if (!p.gone && !/^[A-Za-z0-9_-]{43}$/.test(p.k)) throw new Error("bad key");
-      const keys = (await get("shareKeys")) || {};
-      if (Object.hasOwn(keys, p.page) && keys[p.page].made > p.made) return "older";
-      keys[p.page] = p.gone ? { made: p.made } : { made: p.made, k: p.k };
-      await put("shareKeys", keys);
-      return p.gone ? "removed" : "saved";
+    case "grant": {
+      const { grants, note } = takeGrant((await get("grants")) || {}, await open(c, "grant", DOC_AGE));
+      if (grants) await put("grants", grants);
+      return note;
     }
     case "page": {
       const p = await open(c, "page", DAY);
@@ -360,6 +356,9 @@ browser.runtime.onMessage.addListener(async (msg, sender) => {
     case "settings": if (!fromUs) return null; if ("on" in msg) await put("on", !!msg.on); return { paired: !!(await get("paired")), on: !!(await get("on")), device: await get("device"), shortcuts: ((await get("shortcuts")) || {}).text || "" };
     case "unpair": if (fromUs) { await put("paired", false); await put("device", ""); } return null;
     // Content scripts (top frame of a normal tab)
+    case "sign": return signRequest(msg, sender, async (url, grant, challenge) =>
+      grantCovers(((await get("grants")) || {})[grant], "sign", url) && GRANT_CHALLENGE.test(challenge)
+        ? signStatement(new URL(url).origin, grant, challenge, now() + ((await get("skew")) || 0)) : null);
     case "pair": return tab && !tab.incognito && (sender.url.startsWith(BOX + "/pair") || sender.url.startsWith("https://" + OLD_HOST + "/pair")) ? pair(String(msg.code)) : false;
     case "private":
       if (tab && /^[0-9a-f]{32}$/.test(msg.id)) await browser.tabs.update(tab.id, { url: PAGE + "#" + msg.id });
@@ -392,4 +391,12 @@ browser.tabs.onUpdated.addListener((id, ch) => { if (ch.url || ch.title) browser
 
 soon(15000);   // out of the way of Firefox starting up
 
-openLockedPages(async id => (((await get("shareKeys")) || {})[id] || {}).k || null);
+// Which sites may recognise this Seafox (grants.js): nothing while it isn't connected to Keel, or the sync is off.
+async function tellSites() {
+  const g = (await get("paired")) && (await get("on")) ? (await get("grants")) || {} : {};
+  setSites(grantOrigins(g, "key"), grantOrigins(g, "sign"));
+}
+openLockedPages(async url => grantKey((await get("grants")) || {}, url));
+browser.storage.onChanged.addListener(ch => { if (ch.grants || ch.paired || ch.on) tellSites(); });
+tellSites();
+browser.storage.local.remove("shareKeys");   // where 2026-12-20's first version kept locked pages' keys

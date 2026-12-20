@@ -184,6 +184,12 @@ class Trail private constructor(private val context: Context) {
         return true
     }
 
+    /** Connected to Keel, with the sync switched on. */
+    fun active() = paired && on
+
+    /** The time by the box's clock, as last compared. */
+    fun boxTime() = System.currentTimeMillis() + prefs.getLong("skew", 0)
+
     /** Whether Firefox should keep usage records at all: only while "Share tabs with Keel" is on. Read once at start. */
     fun usageOn() = on
 
@@ -259,6 +265,7 @@ class Trail private constructor(private val context: Context) {
             repeat(RESTORE_TRIES) { if (!context.components.core.store.state.restoreComplete) delay(1000) }
             if (!context.components.core.store.state.restoreComplete) return@withLock
             for (i in 1..MAX_ROUNDS) if (!round()) break
+            SeafoxExtension.tellSites(context)   // after pairing, or the sync switch going on
             if (foreground && System.currentTimeMillis() < fastUntil) soon(if (panelOpen) PANEL_FAST else FAST)
         } catch (e: CancellationException) {
             throw e
@@ -282,7 +289,9 @@ class Trail private constructor(private val context: Context) {
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
-        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme").put("sharekeys").put("signedtabs"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links; sharekeys: keys to locked share pages; signedtabs: wants tab changes signed
+        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme").put("signedtabs").put("grants"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links; signedtabs: wants tab changes signed; grants: which sites may recognise this Seafox
+        body.put("grants", Grants.digest(context))
+        runCatching { Grants.signer(context) }.onSuccess { body.put("signer", it) }
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)
@@ -401,7 +410,7 @@ class Trail private constructor(private val context: Context) {
                 "${urls.size} tabs"
             }
             "doc" -> PrivatePages.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "doc", device(), DOC_AGE))   // a private page
-            "sharekey" -> ShareKeys.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "sharekey", device(), DOC_AGE))   // a locked share page's key
+            "grant" -> Grants.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "grant", device(), DOC_AGE))
             "reply" -> {
                 val p = PageCommand.open(id, c, System.currentTimeMillis(), "reply", device())
                 PanelChat.heard(context, p.getString("text").take(MAX_SAY), p.optString("url"))
