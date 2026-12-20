@@ -5,6 +5,9 @@
 const SITES = { key: null, sign: null };   // sets of origins; null until Seafox has said
 const sitesWaiting = [];
 let sitesChanged = () => {};
+const STARTED = Date.now();
+/** What happened to a locked page, for Seafox's report to the box (phone only; the Mac leaves it empty). Never for private tabs. */
+let diag = () => {};
 
 function setSites(key, sign) {
   SITES.key = new Set(key || []);

@@ -295,6 +295,8 @@ class Trail private constructor(private val context: Context) {
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)
+        val diag = Diag.pending(context)
+        if (diag.length() > 0) body.put("diag", diag)
         val later = runCatching { JSONArray(laterFile.readText()) }.getOrDefault(JSONArray())
         if (later.length() > 0) body.put("later", later)
         // What's still in Bookmarks > Later, so Keel's list drops what Ari has read and removed. Hashes only: the folder may
@@ -315,6 +317,7 @@ class Trail private constructor(private val context: Context) {
             val now = JSONArray(saidFile.readText())
             saidFile.writeText(JSONArray().apply { for (i in said.length() until now.length()) put(now.get(i)) }.toString())
         }
+        if (reply != null && diag.length() > 0) Diag.sent(context, diag.length())
         if (reply != null && keep != null) prefs.edit().putString("later_keep", keepNow).apply()
         if (reply != null) prefs.edit().putString("shortcuts_sent", shortcuts).apply()
         if (reply != null && later.length() > 0) runCatching {

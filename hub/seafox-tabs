@@ -11,6 +11,7 @@
   seafox-tabs change TAB [--css F] [--js F] [--note T] [--sticky]   change that page, on Ari's request (signed; 1 day)
   seafox-tabs reply TEXT                answer Ari in Seafox's Keel panel (signed)
   seafox-tabs chat [--n 30]             the Keel panel's conversation
+  seafox-tabs diag [--n 60]             what happened to locked pages on each Seafox (the phone's report)
   seafox-tabs grant add ID --type sign|key --origin https://HOST [--path P] [--force]   let a site of Ari's recognise Ari's
                                           Seafox (SITE-SIGN.md; a key comes on stdin);  grant rm ID;  grant list
   seafox-tabs sharekey set ID < KEY     a locked share page's key (share-page's);  sharekey gone ID;  sharekey list
@@ -54,6 +55,7 @@ def db():
     CREATE TABLE IF NOT EXISTS chat(device TEXT, t INT, who TEXT, tab TEXT, url TEXT, title TEXT, text TEXT);
     CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
     CREATE TABLE IF NOT EXISTS later(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
+    CREATE TABLE IF NOT EXISTS diag(device TEXT, t INT, e TEXT, page TEXT, why TEXT, more TEXT);
     CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, made INT, title TEXT, by TEXT, html TEXT, gone INT DEFAULT 0);
     CREATE TABLE IF NOT EXISTS grants(id TEXT PRIMARY KEY, rev INT UNIQUE, type TEXT, origin TEXT, path TEXT, data TEXT, gone INT DEFAULT 0);
     CREATE TABLE IF NOT EXISTS shortcuts(id INT PRIMARY KEY, t INT, text TEXT);
@@ -174,7 +176,7 @@ def opened(c, m):
 # Android's answer to "is this version compiled ahead of time?" (androidx ProfileVerifier), as the phone reports it.
 MAX_USAGE = 500
 MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
-MAX_SAID, MAX_REPLY = 20, 4000
+MAX_SAID, MAX_REPLY, MAX_DIAG = 20, 4000, 100
 MAX_LATER = 50
 MAX_DOC = 400_000
 MAX_SHORTCUTS = 20_000
@@ -264,6 +266,14 @@ def store_sync(c, m):
         counts.append(f'pages={pages}')
         c.execute('DELETE FROM pages WHERE t<?', (now() - PAGE_DAYS * DAY,))
         # Ari's words go to whichever channel Ari shares into; this session owns the page and its changes, so it hears too.
+    # What happened to locked pages on the phone (Diag.kt): event, site/first path part, reason. Kept 30 days, root-only.
+    diag = [x for x in dicts(d.get('diag'))[:MAX_DIAG] if re.fullmatch(r'[a-z-]{1,20}', text(x.get('e'), 21))]
+    for x in diag:
+        more = {k: x[k] for k in ('n', 'ms', 'tries', 'early', 'watch') if isinstance(x.get(k), (int, str)) and len(str(x[k])) <= 20}
+        c.execute('INSERT INTO diag VALUES(?,?,?,?,?,?)', (dev, num(x.get('t')), x['e'], text(x.get('page'), 120), text(x.get('why'), 20), json.dumps(more)))
+    if diag:
+        counts.append(f'diag={len(diag)}')
+        c.execute('DELETE FROM diag WHERE t<?', (now() - 30 * DAY,))
     said = [x for x in dicts(d.get('said'))[:MAX_SAID] if web(x.get('url')) and TAB_ID.fullmatch(text(x.get('tab'), 80)) and text(x.get('text'), 4000)]
     for x in said:
         c.execute('INSERT INTO chat VALUES(?,?,?,?,?,?,?)', (dev, num(x.get('t')), 'ari', x['tab'], x['url'], text(x.get('title'), 500), text(x['text'], 4000)))
@@ -860,6 +870,13 @@ def doc(a):
           'Update it in place with --id; remove it with: seafox-tabs doc rm ID')
 
 
+def diag_list(a):
+    """What happened to locked pages on each Seafox, newest last (times in UTC)."""
+    for r in reversed(db().execute('SELECT * FROM diag ORDER BY t DESC LIMIT ?', (a.n,)).fetchall()):
+        more = ' '.join(f'{k}={v}' for k, v in json.loads(r['more'] or '{}').items())
+        print(time.strftime('%m-%d %H:%M:%S', time.gmtime(r['t'] / 1000)), r['device'][:8], r['e'], r['page'], r['why'], more)
+
+
 def later_list(a):
     """Tabs Ari closed with "Save for later", newest first (untrusted page text)."""
     rows = db().execute('SELECT rowid, * FROM later ORDER BY t DESC LIMIT ?', (a.n,)).fetchall()
@@ -915,6 +932,7 @@ if __name__ == '__main__':
     S.add_parser('reply').add_argument('text', nargs='+')
     S.add_parser('chat').add_argument('--n', type=int, default=30)
     S.add_parser('later', help='tabs Ari saved for later').add_argument('--n', type=int, default=100)
+    S.add_parser('diag', help='what happened to locked pages on each Seafox').add_argument('--n', type=int, default=60)
     x = S.add_parser('sharekey', help="keys to locked share pages (share-page's)")
     x.add_argument('action', choices=('set', 'gone', 'list')); x.add_argument('id', nargs='?')
     x = S.add_parser('grant', help="which sites may recognise Ari's Seafox (SITE-SIGN.md)")
@@ -938,4 +956,4 @@ if __name__ == '__main__':
     x.add_argument('--forget', action='store_true', help="drop every change kept on that tab's site (Ari asked)")
     x.add_argument('--dry', action='store_true')
     a = P.parse_args()
-    globals()['later_list' if a.cmd == 'later' else a.cmd](a)
+    globals()[{'later': 'later_list', 'diag': 'diag_list'}.get(a.cmd, a.cmd)](a)

@@ -44,14 +44,16 @@ object SeafoxExtension {
                 Grants.changed = { tellSites(app) }
                 it.registerBackgroundMessageHandler("seafox_bg", object : MessageHandler {
                     // The background script keeps one port open, to hear which sites have a grant.
-                    override fun onPortConnected(port: Port) { background = port; tellSites(app) }
+                    override fun onPortConnected(port: Port) { background = port; Diag.add(app, "port"); tellSites(app) }
                     override fun onPortDisconnected(port: Port) { background = null }
 
                     override fun onMessage(message: Any, source: EngineSession?): Any? {
                         val m = message as? JSONObject ?: return null
                         return when (m.optString("op")) {
                             "panel" -> { openPanel(app, m.optString("url")); null }
-                            "grant-key" -> Grants.key(app, m.optString("url")) ?: run { Trail.get(app).fetchSoon(); null }   // not here (yet): a reload can have it
+                            "grant-key" -> Grants.key(app, m.optString("url")).also { Diag.add(app, "key-asked", "n" to (if (it == null) 0 else 1)) }
+                                ?: run { Trail.get(app).fetchSoon(); null }   // not here (yet): a reload can have it
+                            "diag" -> { Diag.add(app, m); null }
                             "grant-sign" -> Grants.sign(app, m.optString("url"), m.optString("grant"), m.optString("challenge"))
                             "doc" -> PrivatePages.get(app, m.optString("id")) ?: JSONObject().put("missing", true).also { Trail.get(app).fetchSoon() }
                             else -> null
@@ -70,7 +72,10 @@ object SeafoxExtension {
             val port = background ?: return@post
             val sites = runCatching { Grants.sites(app) }.getOrNull() ?: return@post
             if (told == port to sites.toString()) return@post
-            runCatching { port.postMessage(sites) }.onSuccess { told = port to sites.toString() }
+            runCatching { port.postMessage(sites) }.onSuccess {
+                told = port to sites.toString()
+                Diag.add(app, "told", "n" to sites.getJSONArray("key").length())
+            }
         }
     }
 

@@ -25,14 +25,25 @@ function fromNeighbour(details) {
   return a.hostname === b.hostname && a.pathname !== b.pathname;
 }
 
+/** A page as the report names it: its site and the first part of its path, which for a share page is its id. */
+function pageId(url) {
+  const u = new URL(url);
+  return (u.host + "/" + (u.pathname.split("/")[1] || "")).slice(0, 120);
+}
+
 /** Hand the keys [keyFor](url) gives (null: none) to their locked pages. Top-level pages only, and not in private tabs. */
 function openLockedPages(keyFor) {
   const onPage = async details => {
-    if (details.incognito || fromNeighbour(details)) return {};
+    if (details.incognito) return {};
+    const origin = new URL(details.url).origin, kept = (watched || []).includes(origin + "/*");
+    // Only pages on a site with a key are reported, by site and first path part (a share page's id), and with how it went.
+    const said = why => (kept || SITES.key && SITES.key.has(origin)) && diag("page", { page: pageId(details.url), why, early: details.timeStamp < STARTED });
+    if (fromNeighbour(details)) return said("neighbour"), {};
     await sitesReady(watched === EVERY ? 1500 : 5000);   // a site with a key is worth a longer wait than just any page
-    if (!SITES.key || !SITES.key.has(new URL(details.url).origin)) return {};
+    if (!SITES.key) return said("no-list"), {};
+    if (!SITES.key.has(origin)) return said("no-grant"), {};
     const k = await keyFor(details.url).catch(() => null);
-    if (!k || !/^[A-Za-z0-9_-]{43}$/.test(k)) return {};
+    if (!k || !/^[A-Za-z0-9_-]{43}$/.test(k)) return said("no-key"), {};
     const filter = browser.webRequest.filterResponseData(details.requestId);
     let head = "";   // one character per byte, so positions and bytes match
     const bytes = s => Uint8Array.from(s, c => c.charCodeAt(0));
@@ -42,11 +53,12 @@ function openLockedPages(keyFor) {
       const at = head.indexOf(KEY_BLOCK);
       if (at < 0 && head.length < HEAD_MAX) return;
       const mark = head.indexOf(LOCKED_MARK);
+      said(at >= 0 && mark >= 0 && mark < at ? "filled" : at < 0 ? "no-block" : "no-mark");
       if (at >= 0 && mark >= 0 && mark < at) served.add(details.tabId), head = head.slice(0, at) + KEY_OPEN + JSON.stringify(k) + head.slice(at + KEY_OPEN.length);
       filter.write(bytes(head));
       filter.disconnect();   // the rest goes straight to the page
     };
-    filter.onstop = () => { if (head) filter.write(bytes(head)); filter.close(); };   // ended before any block: as it was sent
+    filter.onstop = () => { if (head) said("ended"), filter.write(bytes(head)); filter.close(); };   // ended before any block: as it was sent
     return {};
   };
   // Watch only the sites with a key, so every other page loads without stopping here. A link tapped while Firefox is closed
@@ -62,9 +74,11 @@ function openLockedPages(keyFor) {
   let watched = null, last = null;
   try { last = JSON.parse(localStorage.getItem("locked-sites")); } catch (e) { /* none kept */ }
   watch(Array.isArray(last) ? last : EVERY);
+  diag("start", { watch: watched === EVERY ? "every" : watched.length ? "kept" : "none" });
   sitesChanged = () => {
     if (!reloaded) setTimeout(() => missed(keyFor), 1000);
     const urls = [...SITES.key].sort().map(o => o + "/*");
+    diag("sites", { n: urls.length, ms: Date.now() - STARTED });
     watch(urls);
     try { localStorage.setItem("locked-sites", JSON.stringify(urls)); } catch (e) { /* next start watches every page first */ }
   };
@@ -82,6 +96,6 @@ async function missed(keyFor) {
     let origin;
     try { origin = new URL(t.url).origin; } catch (e) { continue; }
     if (t.incognito || served.has(t.id) || !SITES.key.has(origin) || !/^https?:/.test(t.url)) continue;
-    if (await keyFor(t.url).catch(() => null)) browser.tabs.reload(t.id).catch(() => {});
+    if (await keyFor(t.url).catch(() => null)) diag("reload", { page: pageId(t.url) }), browser.tabs.reload(t.id).catch(() => {});
   }
 }

@@ -94,14 +94,16 @@ browser.webRequest.onBeforeRequest.addListener(details => {
   return {};
 }, { urls: ["https://seafox.arizerner.com/p/*", "https://crownest.arizerner.com/p/*"], types: ["main_frame"] }, ["blocking"]);
 
+diag = (e, d) => browser.runtime.sendNativeMessage("seafox_bg", { op: "diag", e, ...d }).catch(() => {});
+
 // Which sites have a grant: Seafox says so over this port when it opens, and again whenever the list changes.
 function hearSites(tries = 0) {
   const again = () => { if (tries < 5) setTimeout(() => hearSites(tries + 1), 2000 * (tries + 1)); };
   try {
     const port = browser.runtime.connectNative("seafox_bg");
     port.onMessage.addListener(m => { if (m && m.op === "sites") { tries = 0; setSites(m.key, m.sign); } });
-    port.onDisconnect.addListener(again);
-  } catch (e) { again(); }
+    port.onDisconnect.addListener(() => { diag("port-closed", { tries }); again(); });
+  } catch (e) { diag("port-failed", { tries }); again(); }
 }
 hearSites();
 

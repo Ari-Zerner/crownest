@@ -221,6 +221,10 @@ try:
 
     # Save for later: kept on the box, listed by `later`; non-web addresses dropped.
     assert 'nothing saved' in cli('later')
+    A.sync({'diag': [{'t': clock[0], 'e': 'page', 'page': 'share.arizerner.com/abc', 'why': 'filled', 'early': True}, {'t': clock[0], 'e': 'BAD E'},
+                     {'t': clock[0], 'e': 'start', 'watch': 'kept', 'secret': 'x' * 99}]}); cli('ingest')
+    d = cli('diag')
+    assert 'page share.arizerner.com/abc filled early=True' in d and 'start' in d and 'watch=kept' in d and 'BAD' not in d and 'xxx' not in d, d
     A.sync({'later': [{'t': clock[0], 'url': 'https://c.example/long-read', 'title': 'Long read'}, {'t': clock[0], 'url': 'javascript:x'}]})
     cli('ingest')
     out = cli('later')
