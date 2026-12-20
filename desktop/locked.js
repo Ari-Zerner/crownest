@@ -9,7 +9,13 @@ const LOCKED_MARK = '<meta name="keel-locked" content="2">';
 const KEY_OPEN = '<script type="application/json" id="keel-key">', KEY_BLOCK = KEY_OPEN + "</script>";
 const HEAD_MAX = 200000;   // the block comes before the page's script; past this it isn't there
 
-/** Opened from another page on the same site (or a sealed-off one, which has no address)? That page might be after the key. */
+/**
+ * Opened from another page on the same site? That page might be after the key. Known gap, accepted by @ops (2026-12-20): Firefox
+ * gives no originUrl for a page with no origin, so a sandboxed page (every locked page) or a link from another app passes, and the
+ * moz-nullprincipal check below never fires. It's fine: locked pages send COOP same-origin, so whatever opened one by script can't
+ * read it, and the worst case is one of Ari's pages opening unlocked in Ari's own browser, as a tap from another app does anyway.
+ * Refusing tabs Seafox didn't open itself would break that main case. A normal site still has an origin, and is refused.
+ */
 function fromNeighbour(details) {
   const from = details.originUrl || "";
   if (from.startsWith("moz-nullprincipal:")) return true;
