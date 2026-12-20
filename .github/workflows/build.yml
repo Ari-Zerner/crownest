@@ -34,6 +34,7 @@ jobs:
           java -cp usage.jar:json.jar UsageFilterTestKt
           kotlinc trail/java/com/arizerner/seafox/trail/MenuOrder.kt trail/test/MenuOrderTest.kt -include-runtime -d menu.jar
           java -jar menu.jar
+          node tools/locked-test.js
           kotlinc trail/java/com/arizerner/seafox/trail/PanelLayout.kt trail/test/PanelLayoutTest.kt -include-runtime -d panel.jar
           java -jar panel.jar
   fenix:
