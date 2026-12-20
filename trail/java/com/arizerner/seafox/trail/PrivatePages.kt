@@ -12,13 +12,27 @@ import org.json.JSONObject
  * (extension/background.js puts it in the tab at its seafox.arizerner.com/p/ID address).
  */
 object PrivatePages {
-    private fun store(c: Context) = PageStore(File(c.filesDir, "private-pages").apply { mkdirs() })
+    private val ID = Regex("[0-9a-f]{32}")
+    private const val MAX_HTML = 400_000
 
-    /** A signed "doc" command's payload. */
-    fun take(c: Context, p: JSONObject): String = store(c).take(p)
+    private fun dir(c: Context) = File(c.filesDir, "private-pages").apply { mkdirs() }
 
-    /** For the extension's page view: the page with [id] (a long one's parts are then asked for one by one), or null. */
-    fun get(c: Context, id: String): JSONObject? = store(c).get(id)
+    /** A signed "doc" command's payload: store the page, or drop it if the box says it's gone. */
+    fun take(c: Context, p: JSONObject): String {
+        val id = p.getString("doc")
+        check(ID.matches(id)) { "bad page id" }
+        val f = File(dir(c), "$id.json")
+        if (p.optBoolean("gone")) { f.delete(); return "removed" }
+        val html = p.getString("html")
+        check(html.length <= MAX_HTML) { "size" }
+        f.writeText(JSONObject().put("title", p.optString("title").take(300)).put("html", html).put("made", p.getLong("made")).toString())
+        return "saved"
+    }
 
-    fun part(c: Context, id: String, set: String, n: Int): JSONObject? = store(c).part(id, set, n)
+    /** The page with [id], for the extension's page view; null if it isn't on the phone (yet). */
+    fun get(c: Context, id: String): JSONObject? {
+        if (!ID.matches(id)) return null
+        val f = File(dir(c), "$id.json")
+        return if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() else null
+    }
 }
