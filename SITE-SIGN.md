@@ -60,6 +60,8 @@ SIGNER                           first 32 hex digits of SHA-256 of the public ke
 The key is made on each device for this alone and never signs anything else. Public keys of paired devices, and the grants that stand,
 are in `/var/lib/seafox-trail/signers/signers.json`, readable by every user on the box. Read it at each check: unpairing a device or
 removing a grant rewrites it at once. Sessions you already started are yours to end, so keep them short (a day, say).
+A paired device is trusted: it can replace its own signing key at any sync. So a lost phone means unpairing it
+(`seafox-tabs unpair DEVICE`), and ending the sessions it started.
 An app that isn't on the box can't read that file yet; talk to @browser.
 
 ## Key
