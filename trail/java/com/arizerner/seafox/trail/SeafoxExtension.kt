@@ -42,6 +42,7 @@ object SeafoxExtension {
                         val m = message as? JSONObject ?: return null
                         return when (m.optString("op")) {
                             "panel" -> { openPanel(app, m.optString("url")); null }
+                            "doc-part" -> PrivatePages.part(app, m.optString("id"), m.optString("set"), m.optInt("part"))
                             "doc" -> PrivatePages.get(app, m.optString("id")) ?: JSONObject().put("missing", true).also { Trail.get(app).fetchSoon() }
                             else -> null
                         }

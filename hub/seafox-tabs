@@ -143,7 +143,8 @@ MAX_USAGE = 500
 MAX_PAGES, MAX_HTML, PAGE_DAYS = 3, 400_000, 7
 MAX_SAID, MAX_REPLY = 20, 4000
 MAX_LATER = 50
-MAX_DOC = 400_000
+MAX_DOC = 12_000_000   # characters, photos inside the page included (data: URIs)
+DOC_PART = 190_000   # a longer page goes in parts of this size (the phone takes 400,000 UTF-16 units each, 64 parts)
 MAX_SHORTCUTS = 20_000
 DOC_LINK = 'seafox://p/'   # Ari #browser 2026-12-18: "private links should look more like seafox:// than seafox.arizerner.com/"
 WEB_DOC_LINK = 'https://seafox.arizerner.com/p/'   # Ari #general 7835: "URL should be seafox not crownest"
@@ -266,6 +267,8 @@ def store_sync(c, m):
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
                   (now(), int(a.get('ok') is True), text(a.get('note'), 200), text(a.get('id'), 40), dev))
+    if acks:   # a delivered page needn't be kept twice (docs has it)
+        c.execute("UPDATE commands SET body='{\"do\": \"doc\"}' WHERE done IS NOT NULL AND length(body)>20 AND body LIKE '{\"do\": \"doc\"%'")
     log(f"sync {dev[:8]} {' '.join(counts)} visits={len(visits)} acks={len(acks)} failed={sum(a.get('ok') is not True for a in acks)}")
 
 
@@ -637,13 +640,23 @@ def doc(a):
     page = src if a.arg.endswith(('.html', '.htm')) else markdown(src)
     title = a.title or next((l.lstrip('#').strip() for l in src.splitlines() if l.startswith('# ')), '') or pathlib.Path(a.arg).stem
     if not 0 < len(page) <= MAX_DOC:
-        sys.exit(f'the page must be 1 to {MAX_DOC} characters of HTML')
+        sys.exit(f'the page must be 1 to {MAX_DOC} characters of HTML, photos included')
+    parts = [page[i:i + DOC_PART] for i in range(0, len(page), DOC_PART)] if len(page) > 2 * DOC_PART else [page]
+    if len(parts) > 1:
+        devs = [r['id'] for r in c.execute('SELECT id, can FROM devices') if 'docparts' in (r['can'] or '').split()]
+        if not devs:
+            sys.exit(f"Ari's Seafox can't take pages over {2 * DOC_PART} characters yet: wait for its update (it reports this at its next sync), then publish")
     did = a.id or secrets.token_hex(16)   # 128 random bits: the link is unguessable, though only Seafox can show it anyway
     if not re.fullmatch(r'[0-9a-f]{32}', did):
         sys.exit('--id must be a 32-character id from doc list')
     with c:
+        if a.id:   # an older version still on its way is moot
+            c.execute("DELETE FROM commands WHERE done IS NULL AND body LIKE '{\"do\": \"doc\"%' AND body LIKE ?", (f'%{did}%',))
         for dev in devs:
-            signed(c, dev, 'doc', {'doc': did, 'title': title[:300], 'html': page})
+            part_set = secrets.token_hex(8)
+            for i, part in enumerate(parts):
+                more = {'set': part_set, 'part': i, 'parts': len(parts)} if len(parts) > 1 else {}
+                signed(c, dev, 'doc', {'doc': did, 'title': title[:300], 'html': part, **more})
         c.execute('INSERT OR REPLACE INTO docs VALUES(?,?,?,?,?,0)', (did, now(), title[:300], a.by[:40], page))
     publish(c)
     log(f'doc published chars={len(page)}')

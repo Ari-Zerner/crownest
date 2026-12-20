@@ -282,7 +282,7 @@ class Trail private constructor(private val context: Context) {
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
-        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links
+        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme").put("docparts"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links; docparts: long pages in parts
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)
@@ -353,7 +353,10 @@ class Trail private constructor(private val context: Context) {
         val done = prefs.getString("done", "")!!.split(' ').filter { it.isNotEmpty() }
         if (id in done) return ack(id, true, "already done")
         // Recorded first: if the app dies halfway, nothing is opened or closed twice.
-        prefs.edit().putString("done", (done + id).takeLast(KEEP_DONE).joinToString(" ")).commit()
+        // (A private page is the exception: storing it twice is harmless, losing part of it isn't.)
+        val markDone = { prefs.edit().putString("done", (done + id).takeLast(KEEP_DONE).joinToString(" ")).commit() }
+        val page = c.optString("do") == "doc"
+        if (!page) markDone()
         val note =
             try {
                 change(id, c)
@@ -362,6 +365,7 @@ class Trail private constructor(private val context: Context) {
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 return ack(id, false, (if (e is IllegalStateException) e.message else null) ?: e.javaClass.simpleName)
             }
+        if (page) markDone()
         ack(id, true, note)
     }
 
@@ -539,7 +543,7 @@ class Trail private constructor(private val context: Context) {
         private const val MAX_PATH = 300
         private const val MAX_WAITING = 5000
         private const val MAX_TABS = 2000
-        private const val MAX_ROUNDS = 6
+        private const val MAX_ROUNDS = 20   // a long private page comes about six parts a round
         private const val RESTORE_TRIES = 20
         private const val PAIR_TRIES = 10
         private const val KEEP_DONE = 200

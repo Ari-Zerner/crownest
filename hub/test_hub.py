@@ -299,6 +299,38 @@ try:
         D.sync({'acks': [{'id': x['id'], 'ok': True} for x in D.sync({})[1]['commands']]})
     cli('ingest')
 
+    # A page with photos: in signed parts, a few per sync, only to a Seafox that takes parts; pictures allowed, network not.
+    big = '<!doctype html><p>Photo day é</p>' + '<img src="data:image/webp;base64,' + 'QUJD' * 700_000 + '">'
+    (R / 'trip.html').write_text(big)
+    cli('doc', 'publish', str(R / 'trip.html'), '--from', 'general', ok=False)
+    A.sync({'can': ['doc', 'seafoxlink', 'seafoxscheme', 'docparts']})
+    cli('ingest')
+    link = cli('doc', 'publish', str(R / 'trip.html'), '--from', 'general').splitlines()[0]
+    cli('doc', 'publish', str(R / 'trip.html'), '--from', 'general', '--id', link[-32:])   # replaced before it was fetched
+    got, acks, rounds = {}, [], 0
+    while True:
+        cs = A.sync({'acks': acks})[1]['commands']   # ingest hasn't run between rounds: nothing is sent twice
+        if not cs:
+            break
+        rounds += 1
+        assert sum(len(x['payload']) for x in cs) < 1_300_000
+        for x in cs:
+            key.public_key().verify(base64.b64decode(x['sig']), x['payload'].encode(), ec.ECDSA(hashes.SHA256()))
+            p = json.loads(x['payload'])
+            assert p['part'] not in got and p['doc'] == link[-32:]
+            got[p['part']] = p
+        acks = [{'id': x['id'], 'ok': True} for x in cs]
+    assert rounds > 1 and len({p['set'] for p in got.values()}) == 1 and len(got) == got[0]['parts']
+    assert ''.join(got[i]['html'] for i in range(len(got))) == big
+    cli('ingest')
+    assert not sqlite3.connect(R / 'private' / 'trail.db').execute("SELECT 1 FROM commands WHERE body LIKE '%QUJDQUJD%'").fetchall()
+    with urllib.request.urlopen(f'http://127.0.0.1:{PORT}/p/{link[-32:]}') as r:
+        csp = r.headers['Content-Security-Policy']
+    assert "default-src 'none'" in csp and 'img-src data:;' in csp and 'http' not in csp
+    cli('doc', 'rm', link)
+    A.sync({'acks': [{'id': x['id'], 'ok': True} for x in A.sync({})[1]['commands']]})
+    cli('ingest')
+
     # Address shortcuts: the phone's list reaches the Mac signed; only the newest waits; the Mac can't change it.
     A.sync({'shortcuts': 'az arizerner.com\n'})
     cli('ingest')

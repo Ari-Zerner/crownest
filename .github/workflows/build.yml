@@ -30,6 +30,8 @@ jobs:
           curl -sfL --retry 5 --retry-all-errors --retry-delay 5 -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar || curl -sfL --retry 3 -o json.jar https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar
           kotlinc -cp json.jar trail/java/com/arizerner/seafox/trail/UsageFilter.kt trail/test/UsageFilterTest.kt -include-runtime -d usage.jar
           java -cp usage.jar:json.jar UsageFilterTestKt
+          kotlinc -cp json.jar trail/java/com/arizerner/seafox/trail/PageStore.kt trail/test/PageStoreTest.kt -include-runtime -d pages.jar
+          java -cp pages.jar:json.jar PageStoreTestKt
           kotlinc trail/java/com/arizerner/seafox/trail/MenuOrder.kt trail/test/MenuOrderTest.kt -include-runtime -d menu.jar
           java -jar menu.jar
           kotlinc trail/java/com/arizerner/seafox/trail/PanelLayout.kt trail/test/PanelLayoutTest.kt -include-runtime -d panel.jar

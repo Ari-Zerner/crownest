@@ -39,8 +39,11 @@ a{display:inline-block;background:#590896;color:#fff;text-decoration:none;paddin
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'sha256-"
        + base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode() + "'")
 
+PAGE_CSP = CSP.replace("style-src", "img-src data:; style-src")   # /p/ID: Seafox shows its own copy under this, photos inside the page; still no network
+MAX_REPLY = 1_200_000   # commands sent at once; a private page with photos comes in parts over several syncs
+
 lock = threading.Lock()
-seen, pairs, last = {}, [], [time.monotonic()]
+seen, acked, pairs, last = {}, {}, [], [time.monotonic()]
 
 
 def load(name, default):
@@ -86,12 +89,12 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def out(self, code, obj=None, html=None):
+    def out(self, code, obj=None, html=None, csp=CSP):
         data = html.encode() if html else json.dumps(obj or {}).encode()
         self.send_response(code)
         for k, v in {'Content-Type': 'text/html; charset=utf-8' if html else 'application/json', 'Content-Length': str(len(data)),
                      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-                     'Content-Security-Policy': CSP}.items():
+                     'Content-Security-Policy': csp}.items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
@@ -112,7 +115,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == '/pair':
             return self.out(200, html=PAGE)
         if re.fullmatch(r'/p/[0-9a-f]{32}', self.path):   # a private page's link: the page itself only ever reaches Seafox, inside the sync
-            return self.out(200, html=PRIVATE.replace('ID', self.path[3:]))   # the id is 32 hex characters (checked above)
+            return self.out(200, html=PRIVATE.replace('ID', self.path[3:]), csp=PAGE_CSP)   # the id is 32 hex characters (checked above)
         self.out(404)
 
     def body(self, limit):
@@ -182,8 +185,17 @@ class H(BaseHTTPRequestHandler):
             return self.out(400)
         if not spool('sync', {'device': dev, 'time': stamp, 'sig': sig, 'body': base64.b64encode(b).decode()}):
             return self.out(503)
-        acked = {a.get('id') for a in data.get('acks', []) if isinstance(a, dict) and isinstance(a.get('id'), str)}
-        self.out(200, {'commands': [c for c in load('commands.json', {}).get(dev, []) if c['id'] not in acked]})
+        new = {a.get('id') for a in data.get('acks', []) if isinstance(a, dict) and isinstance(a.get('id'), str)}
+        cmds = load('commands.json', {}).get(dev, [])
+        with lock:   # root drops done commands a moment later; until then, don't send them again
+            acked[dev] = done = (acked.get(dev, set()) | new) & {c['id'] for c in cmds}
+        send, size = [], 0
+        for c in sorted((c for c in cmds if c['id'] not in done), key=lambda c: c['do'] == 'doc'):   # pages after everything else
+            size += len(c.get('payload', ''))
+            if send and size > MAX_REPLY:
+                break
+            send.append(c)
+        self.out(200, {'commands': send})
 
 
 class Srv(ThreadingHTTPServer):

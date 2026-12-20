@@ -61,25 +61,46 @@ const PRIVATE_URL = /^https:\/\/(seafox|crownest)\.arizerner\.com\/p\/([0-9a-f]{
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 let css = null;
 
-async function privatePage(id) {
+function native(msg) {
+  return Promise.race([
+    browser.runtime.sendNativeMessage("seafox_bg", msg),
+    new Promise(ok => setTimeout(() => ok({ error: "Seafox didn't answer" }), 5000)),
+  ]);
+}
+
+// Writes the page with [id] through [write]. A long one (photos inside it) is kept in parts and written as they're read.
+async function privatePage(id, write) {
   if (css === null) css = await fetch(browser.runtime.getURL("page.css")).then(r => r.text()).catch(() => "");
-  let p;
+  let p, first;
   try {
-    p = await Promise.race([
-      browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id }),
-      new Promise(ok => setTimeout(() => ok({ error: "Seafox didn't answer" }), 5000)),
-    ]);
+    p = await native({ op: "doc", id });
+    first = p && p.parts ? await native({ op: "doc-part", id, set: p.set, part: 0 }) : p;
+    if (p && p.parts && !(first && first.html)) p = { error: first && first.error || "a part is missing" };
   } catch (e) {
     p = { error: String(e && e.message || e).slice(0, 200) };
   }
   // Written by Keel on the box and signed; reaching the phone inside the sync.
-  const body = p && p.html ? p.html
+  const ready = p && (p.html || p.parts);
+  const rest = async () => {
+    for (let n = 1; n < (p.parts || 1); n++) {
+      const part = await native({ op: "doc-part", id, set: p.set, part: n }).catch(() => null);
+      if (!part || !part.html) return write('<p class="note">The rest of this page didn\'t load. Reload to try again.</p>');
+      write(part.html);
+    }
+  };
+  if (ready && /^\s*<!doctype html/i.test(first.html)) {   // a complete page with its own styles: shown as it is
+    write(first.html);
+    return rest();
+  }
+  const body = ready ? first.html
     : p && p.missing ? '<p class="note">Fetching this page from Keel… it opens by itself once it arrives ("Share tabs with Keel" must be on).</p>'
     : `<p class="note">Seafox couldn't open this page (${esc(p && p.error || "no answer")}). Send Keel a screenshot in #browser.</p>`;
   const retry = p && p.missing ? '<meta http-equiv="refresh" content="4">' : "";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">${retry}<title>${esc(p && p.html && p.title || "Private page")}</title><style>${css}</style></head>
-<body><header><span class="lock">Private page · only on this phone</span></header><article id="doc">${body}</article></body></html>`;
+  write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">${retry}<title>${esc(ready && p.title || "Private page")}</title><style>${css}</style></head>
+<body><header><span class="lock">Private page · only on this phone</span></header><article id="doc">${body}`);
+  if (ready) await rest();
+  write("</article></body></html>");
 }
 
 browser.webRequest.onBeforeRequest.addListener(details => {
@@ -88,7 +109,8 @@ browser.webRequest.onBeforeRequest.addListener(details => {
   const filter = browser.webRequest.filterResponseData(details.requestId);
   filter.ondata = () => {};   // the stub: dropped
   filter.onstop = async () => {
-    try { filter.write(new TextEncoder().encode(await privatePage(m[2]))); } finally { filter.close(); }
+    const enc = new TextEncoder();
+    try { await privatePage(m[2], html => filter.write(enc.encode(html))); } finally { filter.close(); }
   };
   return {};
 }, { urls: ["https://seafox.arizerner.com/p/*", "https://crownest.arizerner.com/p/*"], types: ["main_frame"] }, ["blocking"]);
