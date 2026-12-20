@@ -16,7 +16,7 @@ API = 'https://addons.mozilla.org/api/v5'
 ID = 'seafox-desktop@arizerner.com'
 HOSTED = 'https://download.arizerner.com/crownest/firefox/'
 CREDS = '/root/.config/crownest/amo.env'
-FILES = ['manifest.json', 'icon.svg', 'keys.js', 'rules.js', 'background.js', 'content.js', 'panel.html', 'panel.css', 'panel.js',
+FILES = ['manifest.json', 'icon.svg', 'keys.js', 'rules.js', 'shortcuts.js', 'locked.js', 'background.js', 'content.js', 'panel.html', 'panel.css', 'panel.js',
          'page.html', 'page.css', 'page.js', 'options.html', 'options.js']
 
 

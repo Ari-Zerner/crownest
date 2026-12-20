@@ -52,6 +52,7 @@ def db():
     CREATE TABLE IF NOT EXISTS pages(device TEXT, tab TEXT, t INT, url TEXT, title TEXT, html TEXT, cut INT);
     CREATE TABLE IF NOT EXISTS later(device TEXT, t INT, url TEXT, title TEXT, PRIMARY KEY(device,t,url));
     CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, made INT, title TEXT, by TEXT, html TEXT, gone INT DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS share_keys(id TEXT PRIMARY KEY, t INT, k TEXT);
     CREATE TABLE IF NOT EXISTS shortcuts(id INT PRIMARY KEY, t INT, text TEXT);
     CREATE TABLE IF NOT EXISTS usage_daily(day TEXT, kind TEXT, name TEXT, n INT, PRIMARY KEY(day, kind, name));""")
     if 'app' not in [r[1] for r in c.execute('PRAGMA table_info(devices)')]:
@@ -193,6 +194,9 @@ def store_sync(c, m):
         row = c.execute('SELECT text FROM shortcuts WHERE id=1').fetchone()
         if row:
             send_shortcuts(c, dev, row['text'])
+    if 'sharekeys' in can and 'sharekeys' not in was:   # new here, or just updated: every locked share page's key
+        for r in c.execute('SELECT id, k FROM share_keys').fetchall():
+            send_share_key(c, dev, r['id'], r['k'])
     if isinstance(d.get('tabs'), list):
         c.execute('DELETE FROM tabs WHERE device=?', (dev,))
         c.execute('DELETE FROM groups WHERE device=?', (dev,))
@@ -266,6 +270,8 @@ def store_sync(c, m):
     for a in acks:
         c.execute('UPDATE commands SET done=?, ok=?, note=? WHERE id=? AND device=? AND done IS NULL',
                   (now(), int(a.get('ok') is True), text(a.get('note'), 200), text(a.get('id'), 40), dev))
+    if acks:   # delivered: share_keys has the key, the command needn't
+        c.execute("UPDATE commands SET body='{\"do\": \"sharekey\"}' WHERE done IS NOT NULL AND body LIKE '{\"do\": \"sharekey\", %'")
     log(f"sync {dev[:8]} {' '.join(counts)} visits={len(visits)} acks={len(acks)} failed={sum(a.get('ok') is not True for a in acks)}")
 
 
@@ -521,6 +527,43 @@ def send_shortcuts(c, dev, sc):
     signed(c, dev, 'shortcuts', {'text': sc})
 
 
+def send_share_key(c, dev, page, k):
+    # Only the newest word on a page matters: drop any older one still waiting for this device.
+    for r in c.execute("SELECT id, body FROM commands WHERE device=? AND done IS NULL AND body LIKE '{\"do\": \"sharekey\"%'", (dev,)).fetchall():
+        if json.loads(json.loads(r['body'])['payload'])['page'] == page:
+            c.execute('DELETE FROM commands WHERE id=?', (r['id'],))
+    signed(c, dev, 'sharekey', {'page': page, 'k': k} if k else {'page': page, 'gone': True})
+
+
+def sharekey(a):
+    """Keys to locked share pages (share-page calls this): Ari's Seafox opens those pages without the password. The key comes
+    on stdin, never as an argument, and is never printed or logged."""
+    c = db()
+    if a.action == 'list':
+        for r in c.execute('SELECT id FROM share_keys ORDER BY id'):
+            print(r['id'])
+        return
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', a.id or ''):
+        sys.exit('usage: seafox-tabs sharekey set ID < KEY | sharekey gone ID | sharekey list')
+    k = None
+    if a.action == 'set':
+        k = sys.stdin.read(200).strip()
+        if not re.fullmatch(r'[A-Za-z0-9_-]{43}', k):
+            sys.exit('the key must come on stdin: 32 bytes as base64url, 43 characters')
+    with c:
+        if k:
+            c.execute('INSERT OR REPLACE INTO share_keys VALUES(?,?,?)', (a.id, now(), k))
+        else:
+            c.execute('DELETE FROM share_keys WHERE id=?', (a.id,))
+        devs = [r['id'] for r in c.execute('SELECT id, can FROM devices').fetchall() if 'sharekeys' in (r['can'] or '').split()]
+        for dev in devs:
+            send_share_key(c, dev, a.id, k)
+    publish(c)
+    log('share key ' + ('set' if k else 'removed'))
+    print(f"{'kept' if k else 'removed'}; goes to {len(devs)} Seafox at the next sync" if devs else
+          'kept; no Seafox takes these yet, each gets it once updated' if k else 'removed')
+
+
 def reply(a):
     """Answer Ari in Seafox's Keel panel."""
     words = ' '.join(a.text).strip()
@@ -696,6 +739,8 @@ if __name__ == '__main__':
     S.add_parser('reply').add_argument('text', nargs='+')
     S.add_parser('chat').add_argument('--n', type=int, default=30)
     S.add_parser('later', help='tabs Ari saved for later').add_argument('--n', type=int, default=100)
+    x = S.add_parser('sharekey', help="keys to locked share pages (share-page's)")
+    x.add_argument('action', choices=('set', 'gone', 'list')); x.add_argument('id', nargs='?')
     x = S.add_parser('doc', help='private pages only Seafox can open')
     x.add_argument('action', choices=['publish', 'rm', 'list'])
     x.add_argument('arg', nargs='?', help='the file to publish, or the id/link to remove')

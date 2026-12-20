@@ -282,7 +282,7 @@ class Trail private constructor(private val context: Context) {
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
-        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links
+        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme").put("sharekeys"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links; sharekeys: keys to locked share pages
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)
@@ -397,6 +397,7 @@ class Trail private constructor(private val context: Context) {
                 "${urls.size} tabs"
             }
             "doc" -> PrivatePages.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "doc", DOC_AGE))   // a private page
+            "sharekey" -> ShareKeys.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "sharekey", DOC_AGE))   // a locked share page's key
             "reply" -> {
                 val p = PageCommand.open(id, c, System.currentTimeMillis(), "reply")
                 PanelChat.heard(context, p.getString("text").take(MAX_SAY), p.optString("url"))

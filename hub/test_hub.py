@@ -15,8 +15,8 @@ with socket.socket() as s:
 ENV = {**os.environ, 'SEAFOX_STATE': str(R), 'SEAFOX_LOG': str(R / 'log'), 'SEAFOX_QUIET': '1', 'PORT': str(PORT)}
 
 
-def cli(*a, ok=True):
-    p = subprocess.run([sys.executable, HERE / 'seafox-tabs', *a], env=ENV, capture_output=True, text=True)
+def cli(*a, ok=True, stdin=''):
+    p = subprocess.run([sys.executable, HERE / 'seafox-tabs', *a], env=ENV, capture_output=True, text=True, input=stdin)
     assert (p.returncode == 0) == ok, (a, p.stdout, p.stderr)
     return p.stdout
 
@@ -318,13 +318,40 @@ try:
     for D in (A, M):
         D.sync({'acks': [{'id': x['id'], 'ok': True} for x in D.sync({})[1]['commands']]})
     cli('ingest')
+
+    # Keys to locked share pages: kept here, signed to each Seafox that takes them, and all sent to one that's new or just updated.
+    k1, k2 = 'k1' + 'A' * 41, 'k2' + 'B' * 41
+    waits = lambda D: [json.loads(x['payload']) for x in D.sync({})[1]['commands'] if x['do'] == 'sharekey']
+    cli('sharekey', 'set', 'trip-1', stdin='short\n', ok=False)
+    cli('sharekey', 'set', '../x', stdin=k1, ok=False)
+    out = cli('sharekey', 'set', 'trip-1', stdin=k1 + '\n')
+    assert 'no Seafox takes these yet' in out and not waits(A)
+    cli('sharekey', 'set', 'trip-2', stdin=k1)
+    A.sync({'can': ['doc', 'sharekeys']})
+    cli('ingest')
+    assert {(p['page'], p['k']) for p in waits(A)} == {('trip-1', k1), ('trip-2', k1)} and not waits(M)
+    out = cli('sharekey', 'set', 'trip-1', stdin=k2) + cli('sharekey', 'list')   # a new password: only the new key waits
+    assert k1 not in out and k2 not in out and 'trip-1\ntrip-2\n' in out, out
+    assert sorted((p['page'], p['k']) for p in waits(A)) == [('trip-1', k2), ('trip-2', k1)]
+    cli('sharekey', 'gone', 'trip-2')
+    assert {p['page']: p.get('k') for p in waits(A)} == {'trip-1': k2, 'trip-2': None} and cli('sharekey', 'list') == 'trip-1\n'
+    cs = [x for x in A.sync({})[1]['commands'] if x['do'] == 'sharekey']
+    for x in cs:
+        key.public_key().verify(base64.b64decode(x['sig']), x['payload'].encode(), ec.ECDSA(hashes.SHA256()))
+    A.sync({'acks': [{'id': x['id'], 'ok': True} for x in cs]})
+    cli('ingest')
+    rows = sqlite3.connect(R / 'private' / 'trail.db').execute("SELECT body FROM commands WHERE body LIKE '%sharekey%'").fetchall()
+    assert rows and not any(k2 in r[0] or k1 in r[0] for r in rows) and k2 not in (R / 'pub' / 'commands.json').read_text()
+    A.sync({'can': ['doc', 'sharekeys']})
+    cli('ingest')
+    assert not waits(A)   # still takes them: nothing to send again
     cli('unpair', M.id[:8])
 
     cli('unpair', A.id[:8])
     assert A.sync({})[0] == 401
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()
-    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', 'Secret', 'portrait', first, late))
+    assert logs and not any(w in logs for w in ('example', 'Alpha', 'Cat', 'bigger', 'Long read', 'Old read', 'Secret', 'portrait', 'trip-', k1, k2, first, late))
     # install.sh's once-only rename block must name the crownest units, never the live seafox ones (@ops's catch).
     inst = (HERE / 'install.sh').read_text()
     once = inst[inst.index('# The rename, once'):inst.index('rm -f /etc/caddy/conf.d/crownest.caddy')]

@@ -12,7 +12,7 @@
   },
   "icons": { "48": "icon.svg", "96": "icon.svg" },
   "permissions": ["<all_urls>", "tabs", "storage", "unlimitedStorage", "bookmarks", "history", "menus", "alarms", "webRequest", "webRequestBlocking"],
-  "background": { "scripts": ["keys.js", "rules.js", "shortcuts.js", "background.js"] },
+  "background": { "scripts": ["keys.js", "rules.js", "shortcuts.js", "locked.js", "background.js"] },
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle" }
   ],

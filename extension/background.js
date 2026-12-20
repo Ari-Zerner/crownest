@@ -92,3 +92,11 @@ browser.webRequest.onBeforeRequest.addListener(details => {
   };
   return {};
 }, { urls: ["https://seafox.arizerner.com/p/*", "https://crownest.arizerner.com/p/*"], types: ["main_frame"] }, ["blocking"]);
+
+openLockedPages(async id => {
+  const p = await Promise.race([
+    browser.runtime.sendNativeMessage("seafox_bg", { op: "share-key", id }),
+    new Promise(ok => setTimeout(ok, 2000)),   // no answer: the password form, rather than a hang
+  ]);
+  return p && p.k || null;
+});

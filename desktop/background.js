@@ -109,7 +109,7 @@ async function round() {
   const acks = (await get("acks")) || [];
   const keep = await laterKeep();
   const keepNow = keep.join(",");
-  const body = { v: 1, can: ["doc", "desktop", "seafoxlink", "shortcuts"], visits, acks };
+  const body = { v: 1, can: ["doc", "desktop", "seafoxlink", "shortcuts", "sharekeys"], visits, acks };
   if (tabsNow !== sentTabs) body.tabs = tabs, body.groups = [];
   if (out.length) body.pages = out;
   if (said.length) body.said = said;
@@ -203,6 +203,16 @@ async function run(c) {
       if (had && had.made >= p.made) return "older";
       await put("shortcuts", { text: p.text, made: p.made });
       return "saved";
+    }
+    case "sharekey": {   // the key to a locked share page (locked.js); a dropped one leaves its time, so a late older key can't return
+      const p = await open(c, "sharekey", DOC_AGE);
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(p.page)) throw new Error("bad page id");
+      if (!p.gone && !/^[A-Za-z0-9_-]{43}$/.test(p.k)) throw new Error("bad key");
+      const keys = (await get("shareKeys")) || {};
+      if (Object.hasOwn(keys, p.page) && keys[p.page].made > p.made) return "older";
+      keys[p.page] = p.gone ? { made: p.made } : { made: p.made, k: p.k };
+      await put("shareKeys", keys);
+      return p.gone ? "removed" : "saved";
     }
     case "page": {
       const p = await open(c, "page", DAY);
@@ -378,3 +388,5 @@ browser.tabs.onActivated.addListener(() => browser.runtime.sendMessage({ op: "li
 browser.tabs.onUpdated.addListener((id, ch) => { if (ch.url || ch.title) browser.runtime.sendMessage({ op: "lines" }).catch(() => {}); });
 
 soon(15000);   // out of the way of Firefox starting up
+
+openLockedPages(async id => (((await get("shareKeys")) || {})[id] || {}).k || null);
