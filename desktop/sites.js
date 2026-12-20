@@ -13,10 +13,10 @@ function setSites(key, sign) {
   sitesChanged();
 }
 
-/** Wait for the first list, briefly: a page opened as Firefox starts shouldn't miss its key, nor hang without one. */
-function sitesReady() {
+/** Wait up to [ms] for the first list: a page opened as Firefox starts shouldn't miss its key, nor hang without one. */
+function sitesReady(ms = 5000) {
   if (SITES.key) return Promise.resolve();
-  return Promise.race([new Promise(ok => sitesWaiting.push(ok)), new Promise(ok => setTimeout(ok, 1500))]).then(() => { if (!SITES.key) setSites(); });
+  return Promise.race([new Promise(ok => sitesWaiting.push(ok)), new Promise(ok => setTimeout(ok, ms))]);
 }
 
 /**
@@ -33,5 +33,5 @@ async function signRequest(msg, sender, answer) {
   const url = askingPage(sender);
   if (!url || typeof msg.grant !== "string" || typeof msg.challenge !== "string") return null;
   await sitesReady();
-  return SITES.sign.has(new URL(url).origin) ? await answer(url, msg.grant, msg.challenge).catch(() => null) || null : null;
+  return SITES.sign && SITES.sign.has(new URL(url).origin) ? await answer(url, msg.grant, msg.challenge).catch(() => null) || null : null;
 }

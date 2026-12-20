@@ -23,8 +23,8 @@ function fromNeighbour(details) {
 function openLockedPages(keyFor) {
   const onPage = async details => {
     if (details.incognito || fromNeighbour(details)) return {};
-    await sitesReady();
-    if (!SITES.key.has(new URL(details.url).origin)) return {};
+    await sitesReady(watched === EVERY ? 1500 : 5000);   // a site with a key is worth a longer wait than just any page
+    if (!SITES.key || !SITES.key.has(new URL(details.url).origin)) return {};
     const k = await keyFor(details.url).catch(() => null);
     if (!k || !/^[A-Za-z0-9_-]{43}$/.test(k)) return {};
     const filter = browser.webRequest.filterResponseData(details.requestId);
@@ -36,18 +36,46 @@ function openLockedPages(keyFor) {
       const at = head.indexOf(KEY_BLOCK);
       if (at < 0 && head.length < HEAD_MAX) return;
       const mark = head.indexOf(LOCKED_MARK);
-      if (at >= 0 && mark >= 0 && mark < at) head = head.slice(0, at) + KEY_OPEN + JSON.stringify(k) + head.slice(at + KEY_OPEN.length);
+      if (at >= 0 && mark >= 0 && mark < at) served.add(details.tabId), head = head.slice(0, at) + KEY_OPEN + JSON.stringify(k) + head.slice(at + KEY_OPEN.length);
       filter.write(bytes(head));
       filter.disconnect();   // the rest goes straight to the page
     };
     filter.onstop = () => { if (head) filter.write(bytes(head)); filter.close(); };   // ended before any block: as it was sent
     return {};
   };
-  // Watch only the sites with a key, so every other page loads without stopping here; all of them just until the list is in.
+  // Watch only the sites with a key, so every other page loads without stopping here. A link tapped while Firefox is closed
+  // loads before this script runs: Firefox holds that page for us only if the first thing we ask to watch is exactly what we
+  // watched last time. So that list is kept in localStorage, which can be read at once. Never had one: every page, until it's in.
   const watch = urls => {
+    if (String(urls) === String(watched)) return;
+    watched = urls;
     browser.webRequest.onBeforeRequest.removeListener(onPage);
     if (urls.length) browser.webRequest.onBeforeRequest.addListener(onPage, { urls, types: ["main_frame"] }, ["blocking"]);
   };
-  sitesChanged = () => watch([...SITES.key].map(o => o + "/*"));
-  if (SITES.key) sitesChanged(); else watch(["https://*/*"]);
+  const EVERY = ["https://*/*"];
+  let watched = null, last = null;
+  try { last = JSON.parse(localStorage.getItem("locked-sites")); } catch (e) { /* none kept */ }
+  watch(Array.isArray(last) ? last : EVERY);
+  sitesChanged = () => {
+    if (!reloaded) setTimeout(() => missed(keyFor), 1000);
+    const urls = [...SITES.key].sort().map(o => o + "/*");
+    watch(urls);
+    try { localStorage.setItem("locked-sites", JSON.stringify(urls)); } catch (e) { /* next start watches every page first */ }
+  };
+  if (SITES.key) sitesChanged();
+}
+
+// A page can still miss its key: the first start after an install or update (nothing to wake us for yet), or the list arriving
+// after a page stopped waiting. When the list comes in, reload once any locked page with a key that didn't get it.
+const served = new Set();
+let reloaded = false;
+async function missed(keyFor) {
+  if (reloaded) return;
+  reloaded = true;
+  for (const t of await browser.tabs.query({}).catch(() => [])) {
+    let origin;
+    try { origin = new URL(t.url).origin; } catch (e) { continue; }
+    if (t.incognito || served.has(t.id) || !SITES.key.has(origin) || !/^https?:/.test(t.url)) continue;
+    if (await keyFor(t.url).catch(() => null)) browser.tabs.reload(t.id).catch(() => {});
+  }
 }

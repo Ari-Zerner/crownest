@@ -1,8 +1,10 @@
 // Node test of extension/locked.js with a stand-in for Firefox's response filter. Run: node tools/locked-test.js
 const fs = require("fs"), vm = require("vm"), assert = require("assert");
-let listener = null, watched = null, filter, made, asked;
+let listener = null, watched = null, filter, made, asked, tabs = [], reloads = [];
+const store = new Map(), localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
 const onBeforeRequest = { addListener(f, o) { listener = f; watched = o.urls; }, removeListener() { listener = watched = null; } };
-const ctx = vm.createContext({ Uint8Array, URL, setTimeout, clearTimeout, browser: { webRequest: { onBeforeRequest, filterResponseData() { made = true; return filter; } } } });
+const ctx = vm.createContext({ Uint8Array, URL, setTimeout, clearTimeout, localStorage, browser: { tabs: { query: async () => tabs, reload: async id => reloads.push(id) },
+  webRequest: { onBeforeRequest, filterResponseData() { made = true; return filter; } } } });
 for (const f of ["sites.js", "locked.js"]) vm.runInContext(fs.readFileSync(__dirname + "/../extension/" + f, "utf8"), ctx);
 vm.runInContext("globalThis.go=openLockedPages;globalThis.set=setSites", ctx);
 const K = "k".repeat(43), U = "https://share.arizerner.com/trip-1/";
@@ -39,10 +41,20 @@ async function load(body, { key = K, sites = [SITE], chunk = 1000, cut = body.le
   for (const originUrl of [U, "https://keel.arizerner.com/"]) assert((await load(good, { originUrl })).equals(want), "from " + originUrl);
   assert((await load(good, { sites: ["https://new.example"], url: "https://new.example/a/b?c" })).equals(want) && asked === "https://new.example/a/b?c", "a host never named here");
   // Before the first list: every page waits for it, and the key still gets in.
-  vm.runInContext("SITES.key=SITES.sign=null", ctx); ctx.go(async () => K);
+  vm.runInContext("SITES.key=SITES.sign=null", ctx); store.clear(); listener = watched = null; ctx.go(async () => K);
   assert.deepEqual([...watched], ["https://*/*"]);
   made = false; const p = listener({ url: U, requestId: 1 }); assert(!made); ctx.set([SITE], []); await p; assert(made, "waited for the list");
   vm.runInContext("SITES.key=SITES.sign=null", ctx); made = false; const t = Date.now();
-  await listener({ url: U, requestId: 1 }); assert(!made && Date.now() - t < 2500, "no list: the page loads anyway");
+  await listener({ url: U, requestId: 1 }); assert(!made && Date.now() - t < 6000, "no list: the page loads anyway");
+  // Next start: the same sites are watched straight away, so Firefox can hold a page opened as it starts (see locked.js).
+  assert.equal(store.get("locked-sites"), JSON.stringify([SITE + "/*"]));
+  const next = vm.createContext({ ...ctx }); listener = watched = null;   // a new start: a fresh copy of the scripts, same storage
+  for (const f of ["sites.js", "locked.js"]) vm.runInContext(fs.readFileSync(__dirname + "/../extension/" + f, "utf8"), next);
+  vm.runInContext("globalThis.go=openLockedPages;globalThis.set=setSites", next);
+  tabs = [{ id: 1, url: U }, { id: 2, url: U, incognito: true }, { id: 3, url: "https://other.example/" }, { id: 4, url: U }];
+  next.go(async () => K); assert.deepEqual([...watched], [SITE + "/*"], "last time's sites, before any list");
+  vm.runInContext("served.add(4)", next); next.set([SITE], []); await new Promise(ok => setTimeout(ok, 1200));
+  assert.deepEqual(reloads, [1], "a locked page that missed its key is reloaded once; private, other and served ones aren't");
+  next.set([SITE], []); await new Promise(ok => setTimeout(ok, 1200)); assert.deepEqual(reloads, [1], "only once");
   console.log("locked.js ok");
 })().catch(e => { console.error(e.message || e); process.exit(1); });
