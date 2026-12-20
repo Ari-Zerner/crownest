@@ -136,7 +136,7 @@ class Trail private constructor(private val context: Context) {
             if (!askNow(tab, force = false)) return@launch
             val t = context.components.core.store.state.findTab(tab) ?: return@launch
             val out = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
-            out.put(JSONObject().put("t", System.currentTimeMillis()).put("tab", tab).put("url", t.content.url)
+            out.put(JSONObject().put("t", System.currentTimeMillis()).put("tab", tab).put("url", TrailRules.share(t.content.url, false) ?: return@launch)
                 .put("title", t.content.title.take(MAX_TITLE)).put("text", text.take(MAX_SAY)))
             runCatching { saidFile.writeText(out.toString()) }
             soon(0)
@@ -282,7 +282,7 @@ class Trail private constructor(private val context: Context) {
         body.put("acks", JSONArray().apply { acks.keys().forEach { put(acks.getJSONObject(it).put("id", it)) } })
         if (now != sentTabs) body.put("tabs", tabs).put("groups", groups)
         app()?.let { body.put("app", it) }
-        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme").put("sharekeys"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links; sharekeys: keys to locked share pages
+        body.put("can", JSONArray().put("doc").put("seafoxlink").put("seafoxscheme").put("sharekeys").put("signedtabs"))   // private pages only to a Seafox that can show them; seafoxlink: it knows seafox.arizerner.com/p/ links; seafoxscheme: seafox://p/ links; sharekeys: keys to locked share pages; signedtabs: wants tab changes signed
         if (pages.length() > 0) body.put("pages", pages)   // a page can be large: it goes alone, without visits or usage
         val said = runCatching { JSONArray(saidFile.readText()) }.getOrDefault(JSONArray())
         if (said.length() > 0) body.put("said", said)
@@ -370,7 +370,11 @@ class Trail private constructor(private val context: Context) {
         prefs.edit().putString("acks", acks.toString()).commit()
     }
 
-    private suspend fun change(id: String, c: JSONObject): String {
+    private fun device() = prefs.getString("device", null)
+
+    private suspend fun change(id: String, cmd: JSONObject): String {
+        // Tab changes are signed by the box like everything else, so the hub's web side can't close or open tabs by itself.
+        val c = if (cmd.getString("do") in TAB_CHANGES) PageCommand.open(id, cmd, System.currentTimeMillis(), cmd.getString("do"), device(), DOC_AGE) else cmd
         val core = context.components.core
         val store = core.store
         fun openTabs(): List<String> = strings(c.getJSONArray("tabs")).filter { store.state.findTab(it)?.content?.private == false }
@@ -396,23 +400,23 @@ class Trail private constructor(private val context: Context) {
                 }
                 "${urls.size} tabs"
             }
-            "doc" -> PrivatePages.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "doc", DOC_AGE))   // a private page
-            "sharekey" -> ShareKeys.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "sharekey", DOC_AGE))   // a locked share page's key
+            "doc" -> PrivatePages.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "doc", device(), DOC_AGE))   // a private page
+            "sharekey" -> ShareKeys.take(context, PageCommand.open(id, c, System.currentTimeMillis(), "sharekey", device(), DOC_AGE))   // a locked share page's key
             "reply" -> {
-                val p = PageCommand.open(id, c, System.currentTimeMillis(), "reply")
+                val p = PageCommand.open(id, c, System.currentTimeMillis(), "reply", device())
                 PanelChat.heard(context, p.getString("text").take(MAX_SAY), p.optString("url"))
                 "shown"
             }
             "page" -> {
                 val now = System.currentTimeMillis()
-                val ch = PageCommand.verify(id, c, now).getOrThrow()
+                val ch = PageCommand.verify(id, c, now, device()).getOrThrow()
                 val asked = JSONObject(prefs.getString("asks", "{}")!!).optLong(ch.tab, 0)
                 check(now - asked < PageCommand.MAX_AGE) { "not asked" }
                 val t = store.state.findTab(ch.tab) ?: error("tab closed")
                 check(!t.content.private && !QuietTabs.isQuiet(ch.tab)) { "private" }
                 check(PageCommand.origin(t.content.url) == ch.origin) { "navigated away" }
                 val s = t.engineState.engineSession ?: error("tab not loaded")
-                val change = JSONObject().put("id", id).put("css", ch.css).put("js", ch.js).put("note", ch.note).put("sticky", ch.sticky).put("forget", ch.forget)
+                val change = JSONObject().put("id", id).put("css", ch.css).put("js", ch.js).put("note", ch.note).put("sticky", ch.sticky).put("forget", ch.forget).put("origin", ch.origin)
                 val r = withContext(Dispatchers.Main) { SeafoxExtension.ask(s, JSONObject().put("op", "change").put("change", change), CHANGE_WAIT) }
                     ?: error("page did not answer")
                 check(r.optBoolean("ok")) { r.optString("note").take(MAX_NOTE) }
@@ -438,18 +442,23 @@ class Trail private constructor(private val context: Context) {
     suspend fun pair(code: String): Boolean = withContext(scope.coroutineContext) {
         syncing.withLock {
             try {
-                val body = JSONObject().put("code", code).put("key", newKey()).put("name", "${Build.MANUFACTURER} ${Build.MODEL}")
-                prefs.edit().putBoolean("paired", false).commit()
-                if (send("/v1/pair", body.toString().toByteArray(), emptyMap()).first != HTTP_ACCEPTED) return@withContext false
+                // The link in use stays until the box accepts the new key: any page can raise the Connect question.
+                val (pub, alias) = newKey()
+                val link = Link(hex(pub.toByteArray()).take(DEVICE_CHARS), alias)
+                val body = JSONObject().put("code", code).put("key", pub).put("name", "${Build.MANUFACTURER} ${Build.MODEL}")
+                if (send("/v1/pair", body.toString().toByteArray(), emptyMap()).first != HTTP_ACCEPTED) return@withContext false.also { dropKey(alias) }
                 repeat(PAIR_TRIES) {
                     delay(1500)
-                    if (post("{}".toByteArray()) != null) {
+                    if (post("{}".toByteArray(), link) != null) {
                         sentTabs = ""
-                        prefs.edit().putBoolean("paired", true).commit()
+                        val old = prefs.getString("alias", KEY)!!
+                        prefs.edit().putString("device", link.device).putString("alias", alias).putBoolean("paired", true).commit()
+                        dropKey(old)
                         soon(0)
                         return@withContext true
                     }
                 }
+                dropKey(alias)
             } catch (e: CancellationException) {
                 throw e
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -459,22 +468,26 @@ class Trail private constructor(private val context: Context) {
         }
     }
 
-    /** A key made in the phone's secure hardware; only its public half ever leaves. */
-    private fun newKey(): String {
+    private class Link(val device: String, val alias: String)
+
+    private fun dropKey(alias: String) { runCatching { KeyStore.getInstance(STORE).apply { load(null) }.deleteEntry(alias) } }
+
+    /** A key made in the phone's secure hardware; only its public half ever leaves. Returns that half and the key's name here. */
+    private fun newKey(): Pair<String, String> {
+        val alias = "$KEY-${System.currentTimeMillis()}"
         val spec =
-            KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_SIGN)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .build()
         val pair = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE).apply { initialize(spec) }.generateKeyPair()
         val pub = Base64.encodeToString(pair.public.encoded, Base64.NO_WRAP)
-        prefs.edit().putString("device", hex(pub.toByteArray()).take(DEVICE_CHARS)).commit()
-        return pub
+        return pub to alias
     }
 
-    private fun post(body: ByteArray, retry: Boolean = true): JSONObject? {
-        val device = prefs.getString("device", null) ?: return null
-        val key = KeyStore.getInstance(STORE).apply { load(null) }.getKey(KEY, null) as? PrivateKey ?: return null
+    private fun post(body: ByteArray, link: Link? = null, retry: Boolean = true): JSONObject? {
+        val device = link?.device ?: device() ?: return null
+        val key = KeyStore.getInstance(STORE).apply { load(null) }.getKey(link?.alias ?: prefs.getString("alias", KEY)!!, null) as? PrivateKey ?: return null
         val t = maxOf(System.currentTimeMillis() + prefs.getLong("skew", 0), prefs.getLong("stamp", 0) + 1)
         prefs.edit().putLong("stamp", t).commit()
         val signer = Signature.getInstance("SHA256withECDSA").apply { initSign(key) }
@@ -485,7 +498,7 @@ class Trail private constructor(private val context: Context) {
         val boxTime = runCatching { JSONObject(text).optLong("now") }.getOrDefault(0)
         if (code == HttpURLConnection.HTTP_UNAUTHORIZED && boxTime > 0 && retry) {   // this phone's clock is off
             prefs.edit().putLong("skew", boxTime - System.currentTimeMillis()).putLong("stamp", 0).commit()
-            return post(body, retry = false)
+            return post(body, link, retry = false)
         }
         logger.warn("the box answered $code")
         return null
@@ -514,6 +527,7 @@ class Trail private constructor(private val context: Context) {
 
     companion object {
         private const val KEY = "keel-trail"
+        private val TAB_CHANGES = setOf("group", "ungroup", "close", "open")
         private const val STORE = "AndroidKeyStore"
         private const val DEVICE_CHARS = 32
         private const val HTTP_ACCEPTED = 202

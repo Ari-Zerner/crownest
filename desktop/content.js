@@ -40,8 +40,14 @@ function keelButton() {
   document.documentElement.appendChild(el);
 }
 
-function pairPage() {
+async function pairPage() {
   const say = t => { document.body.replaceChildren(Object.assign(document.createElement("p"), { textContent: t })); };
+  // Any site can open this page, so nothing happens without a click.
+  say("Connect Seafox on this Mac to Keel? Only if you just asked Keel for this link.");
+  const go = Object.assign(document.createElement("button"), { textContent: "Connect" });
+  go.style.cssText = "font:inherit;font-weight:600;padding:.7em 1.4em;border:0;border-radius:2em;background:#590896;color:#fff";
+  document.body.append(go);
+  await new Promise(ok => go.addEventListener("click", e => { if (e.isTrusted) ok(); }));
   say("Connecting Seafox on this Mac to Keel…");
   browser.runtime.sendMessage({ op: "pair", code: location.hash.slice(1) }).then(
     ok => say(ok ? "Connected. Seafox on this Mac now talks to Keel: open the Keel panel with the sail button or ⌥K." : "That didn't work: the link may be used or expired. Ask Keel for a new one."),

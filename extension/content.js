@@ -39,6 +39,8 @@ function connect() {
       const html = document.documentElement.outerHTML;
       port.postMessage({ op: "page", id: msg.id, url: location.href, title: document.title,
         html: html.slice(0, MAX_HTML), cut: html.length > MAX_HTML });
+    } else if (msg.op === "change" && msg.change.origin !== location.origin) {   // the tab moved on while the change was on its way
+      port.postMessage({ op: "changed", id: msg.id, ok: false, note: "navigated away" });
     } else if (msg.op === "change" && msg.change.forget) {   // Ari asked for this site's kept changes to go
       const r = await browser.runtime.sendMessage({ op: "forget" });
       port.postMessage({ op: "changed", id: msg.id, ok: !!(r && r.ok), note: "forgot" });

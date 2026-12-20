@@ -347,7 +347,16 @@ try:
     assert not waits(A)   # still takes them: nothing to send again
     cli('unpair', M.id[:8])
 
-    cli('unpair', A.id[:8])
+    # Tab changes are signed too for a Seafox that asks for it, and every signed command names its device.
+    A.sync({'can': ['doc', 'sharekeys', 'signedtabs'], 'tabs': [{'id': 't9', 'url': 'https://a.example/z', 'title': 'Z'}]})
+    cli('ingest')
+    cli('queue', plan([{'do': 'close', 'tabs': ['t9']}]))
+    x = [x for x in A.sync({})[1]['commands'] if x['do'] == 'close'][0]
+    key.public_key().verify(base64.b64decode(x['sig']), x['payload'].encode(), ec.ECDSA(hashes.SHA256()))
+    p = json.loads(x['payload'])
+    assert 'tabs' not in x and p['tabs'] == ['t9'] and p['do'] == 'close' and p['id'] == x['id'] and p['device'] == A.id, (x, p)
+    out = cli('unpair', A.id[:8])
+    assert 'trip-1' in out and 'change their passwords' in out, out
     assert A.sync({})[0] == 401
 
     logs = (R / 'log').read_text() + (R / 'web.log').read_text()

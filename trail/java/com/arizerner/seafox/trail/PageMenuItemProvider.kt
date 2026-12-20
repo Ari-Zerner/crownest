@@ -28,7 +28,7 @@ import org.mozilla.fenix.components.menu.MenuTarget
  * Two page items in Seafox's menu (Ari, #browser 7548-7551):
  * - "Ask Keel about this page": opens the Keel panel over the page ([PanelActivity]), and lets Keel see the page and change it
  *   on Ari's request ([Trail.asked]). Normal tabs only, never private or off-history ones.
- * - "Text view": a PDF reflowed into plain, phone-sized text (extension/textview.html), on the phone.
+ * - "Text view": a PDF reflowed into plain, phone-sized text (extension/textview.html), on the phone. Not in private tabs.
  */
 class PageMenuItemProvider(
     private val context: Context,
@@ -66,7 +66,7 @@ class PageMenuItemProvider(
         when (kind) {
             Kind.TEXT -> {
                 val base = SeafoxExtension.baseUrl() ?: return
-                tabsUseCases.addTab(base + "textview.html?src=" + Uri.encode(tab.content.url), selectTab = true, parentId = tab.id)
+                tabsUseCases.addTab(base + "textview.html?src=" + Uri.encode(tab.content.url) + (if (QuietTabs.isQuiet(tab.id)) "&quiet=1" else ""), selectTab = true, parentId = tab.id)
             }
             Kind.ASK -> {
                 Trail.get(context).asked(tab.id)
@@ -83,7 +83,7 @@ class PageMenuItemProvider(
         if (!(url.startsWith("https://") || url.startsWith("http://"))) return null
         return when (kind) {
             Kind.ASK -> if (tab.content.private || QuietTabs.isQuiet(tab.id)) null else item
-            Kind.TEXT -> if (isPdf(url)) item else null
+            Kind.TEXT -> if (isPdf(url) && !tab.content.private) item else null   // the text view is a normal tab
         }
     }
 

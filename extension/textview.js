@@ -5,6 +5,7 @@ import * as pdfjs from "./pdfjs/pdf.min.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = "./pdfjs/pdf.worker.min.mjs";
 const out = document.getElementById("text");
 const src = new URLSearchParams(location.search).get("src") || "";
+const QUIET = new URLSearchParams(location.search).has("quiet");   // from an off-history tab: nothing about it is kept
 const SIZE_KEY = "textview-size";
 
 function status(t) { out.innerHTML = ""; const p = document.createElement("p"); p.className = "status"; p.textContent = t; out.append(p); }
@@ -49,12 +50,14 @@ function idb() {
   });
 }
 async function cached() {
+  if (QUIET) return null;
   try {
     const db = await idb();
     return await new Promise(ok => { const q = db.transaction("docs").objectStore("docs").get(src); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); });
   } catch (e) { return null; }
 }
 async function keep(title, blocks) {
+  if (QUIET) return;
   try {
     const db = await idb();
     const st = db.transaction("docs", "readwrite").objectStore("docs");
@@ -83,15 +86,15 @@ function place() {
   }
   return null;
 }
-function restore() {
-  const pos = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+function restore(at) {
+  const pos = at || JSON.parse(localStorage.getItem(POS_KEY) || "null");
   const el = pos && out.children[pos.i];
   if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + el.getBoundingClientRect().height * pos.f);
 }
 let saving = 0;
 window.addEventListener("scroll", () => {
   clearTimeout(saving);
-  saving = setTimeout(() => { const pos = place(); if (pos) localStorage.setItem(POS_KEY, JSON.stringify(pos)); }, 300);
+  saving = setTimeout(() => { const pos = place(); if (pos && !QUIET) localStorage.setItem(POS_KEY, JSON.stringify(pos)); }, 300);
 }, { passive: true });
 
 async function render() {
@@ -150,7 +153,7 @@ function size(d) {
   const next = Math.min(32, Math.max(13, now + d));
   localStorage.setItem(SIZE_KEY, String(next));
   document.documentElement.style.setProperty("--size", next + "px");
-  if (pos) { localStorage.setItem(POS_KEY, JSON.stringify(pos)); restore(); }
+  if (pos) restore(pos);
 }
 document.getElementById("smaller").onclick = () => size(-2);
 document.getElementById("bigger").onclick = () => size(2);

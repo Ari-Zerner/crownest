@@ -1,7 +1,7 @@
 // Seafox's built-in extension: answers cookie popups with "Accept all" (Ari, #browser 2026-12-19: "I basically always
 // accept all cookies, and the popups are annoying"). Firefox 162 dropped its own cookie banner handling, engine included.
 // Known consent tools first, by their accept button; then a careful fallback: a box named like a consent popup (or a dialog) that talks about
-// cookies or consent, with a button whose whole label is an accept phrase. Runs in every frame (some tools use iframes),
+// cookies, with a button whose whole label is an accept phrase. Runs in every frame (some tools use iframes),
 // watches the page for 20 s, and clicks at most 3 times.
 "use strict";
 
@@ -42,7 +42,9 @@
     "alle akzeptieren", "akzeptieren", "tout accepter", "accepter", "aceptar todo", "aceptar", "accetta tutto",
     "同意する", "同意", "すべて同意する", "すべて許可", "すべての cookie を受け入れる", "同意して閉じる",
   ]);
-  const TOPIC = /cookie|consent|gdpr|ccpa|your privacy|クッキー/i;
+  // "Consent" alone also means letting an app into your account, or a medical or billing form: those are never answered here.
+  const TOPIC = /cookie|クッキー/i;
+  const SIGN_IN = /[?&#](client_id|redirect_uri|response_type|scope|samlrequest)=|oauth|openid|authori[sz]e|\/(login|signin|sso|saml)\b/i;
 
   const visible = el => el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   const label = el => (el.innerText || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -73,6 +75,7 @@
   }
 
   function fallback() {
+    if (SIGN_IN.test(location.href)) return null;
     const consentPage = /^consent\.(google|youtube)\./.test(location.hostname);
     const places = consentPage ? [document.body] : banners();
     for (const box of places) {

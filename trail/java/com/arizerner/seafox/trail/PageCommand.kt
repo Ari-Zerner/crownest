@@ -24,8 +24,8 @@ object PageCommand {
     /** "https://host[:port]" of an address, as the box writes it (scheme and host lowercased). */
     fun origin(url: String): String = url.split('/').take(3).joinToString("/").lowercase()
 
-    /** The signed payload of command [c] (id [id]) if signature, id, kind and age check out. */
-    fun open(id: String, c: JSONObject, now: Long, kind: String, maxAge: Long = MAX_AGE): JSONObject {
+    /** The signed payload of command [c] (id [id]) if signature, id, kind, age and device (this one) check out. */
+    fun open(id: String, c: JSONObject, now: Long, kind: String, device: String?, maxAge: Long = MAX_AGE): JSONObject {
         val payload = c.getString("payload")
         val sig = Base64.decode(c.getString("sig"), Base64.DEFAULT)
         val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(Base64.decode(BOX_KEY, Base64.DEFAULT)))
@@ -34,13 +34,14 @@ object PageCommand {
         val p = JSONObject(payload)
         check(p.getString("id") == id) { "wrong id" }
         check(p.getString("do") == kind) { "wrong kind" }
+        check(device != null && p.getString("device") == device) { "another device's" }
         check(now - p.getLong("made") in -300_000L..maxAge) { "too old" }
         return p
     }
 
     /** The change in command [c] (id [id]) if its signature, freshness and size check out; otherwise why not. */
-    fun verify(id: String, c: JSONObject, now: Long): Result<Change> = runCatching {
-        val p = open(id, c, now, "page")
+    fun verify(id: String, c: JSONObject, now: Long, device: String?): Result<Change> = runCatching {
+        val p = open(id, c, now, "page", device)
         val css = p.optString("css"); val js = p.optString("js")
         val forget = p.optBoolean("forget")   // drop the changes kept on this site
         check(forget || css.length + js.length in 1..MAX_CODE) { "size" }

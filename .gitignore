@@ -3,3 +3,4 @@ local.properties
 .gradle/
 __pycache__/
 build/
+private/

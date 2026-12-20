@@ -2,8 +2,7 @@
 # Sign the Google Play build (AAB, no self-updater) of a CI run with CrowNest's key, for upload to Play internal testing.
 # The same key is Play's app signing key (registered with pepk). Usage: play.sh [RUN_ID]; prints the signed AAB's path.
 set -euo pipefail
-REPO=Ari-Zerner/crownest
-R=${1:-$(gh run list -R $REPO -L 1 --status success --json databaseId -q '.[0].databaseId')}
+. "$(dirname "$0")/ci-guard.sh"   # sets REPO, R, SHA
 OUT=/root/.cache/crownest/play-$R; rm -rf "$OUT"; mkdir -p -m 700 "$OUT"
 gh run download "$R" -R $REPO -n crownest-play-unsigned -D "$OUT/in" >/dev/null
 IN=$(ls "$OUT"/in/*.aab | head -1)

@@ -7,7 +7,13 @@
 const LOCKED_URL = /^https:\/\/share\.arizerner\.com\/([A-Za-z0-9_-]{1,100})\/(?:[?#]|$)/;
 const LOCKED_BLOCK = /<script type="application\/json" id="keel-locked">([^<]+)<\/script>/;
 
-const unbase64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+// A page full of photos is many megabytes: use Firefox's own decoder where it has one.
+function unbase64(s) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s, { alphabet: /[-_]/.test(s.slice(0, 100)) ? "base64url" : "base64" });
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/")), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 
 /** The page inside [bytes] (a locked page as served), or null if it isn't page [id] locked with key [k]. */
 async function unlocked(bytes, id, k) {

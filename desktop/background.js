@@ -20,13 +20,13 @@ let fastUntil = 0, panelOpen = false, timer = null, syncing = null, sentTabs = "
 
 // ---- the link to the box ---------------------------------------------------------------------------------------------
 
-async function post(body, retry = true) {
-  const dev = await get("device");
+async function post(body, link = null, retry = true) {
+  const dev = link ? link.dev : await get("device");
   if (!dev) return null;
   const t = Math.max(now() + ((await get("skew")) || 0), ((await get("stamp")) || 0) + 1);
   await put("stamp", t);
   const bytes = new TextEncoder().encode(body);
-  const sig = await signDevice(`POST\n/v1/sync\n${dev}\n${t}\n${await sha256hex(bytes)}`);
+  const sig = await signDevice(`POST\n/v1/sync\n${dev}\n${t}\n${await sha256hex(bytes)}`, link && link.pair);
   if (!sig) return null;
   let r;
   try {
@@ -36,22 +36,24 @@ async function post(body, retry = true) {
   if (r.ok) return r.json();
   if (r.status === 401 && retry) {   // this Mac's clock is off
     const box = (await r.json().catch(() => ({}))).now;
-    if (box) { await put("skew", box - now()); await put("stamp", 0); return post(body, false); }
+    if (box) { await put("skew", box - now()); await put("stamp", 0); return post(body, link, false); }
   }
   return null;
 }
 
 async function pair(code) {
   if (!/^[A-Za-z0-9_-]{22,64}$/.test(code)) return false;
-  const key = await newDeviceKey();
-  await put("device", (await sha256hex(new TextEncoder().encode(key))).slice(0, 32));
-  await put("paired", false);
+  // The link in use stays until the box accepts the new key.
+  const { pair: keys, key } = await newDeviceKey();
+  const link = { pair: keys, dev: (await sha256hex(new TextEncoder().encode(key))).slice(0, 32) };
   const r = await fetch(BOX + "/v1/pair", { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code, key, name: "Mac (Firefox)" }) }).catch(() => null);
   if (!r || r.status !== 202) return false;
   for (let i = 0; i < 12; i++) {
     await new Promise(ok => setTimeout(ok, 1500));
-    if (await post("{}")) {
+    if (await post("{}", link)) {
+      await saveDeviceKey(keys);
+      await put("device", link.dev);
       await put("paired", true);
       if ((await get("on")) === undefined) await put("on", true);
       sentTabs = "";
@@ -165,6 +167,7 @@ async function open(c, kind, maxAge) {
   const p = JSON.parse(c.payload);
   if (p.id !== c.id) throw new Error("wrong id");
   if (p.do !== kind) throw new Error("wrong kind");
+  if (p.device !== await get("device")) throw new Error("another device's");
   if (!(now() - p.made >= -300000 && now() - p.made <= maxAge)) throw new Error("too old");
   return p;
 }

@@ -27,12 +27,12 @@ function idb(op) {
   });
 }
 
-/** A new device key; returns the public half (SPKI, base64), as the box's /v1/pair expects. */
+/** A new device key, not stored yet, and its public half (SPKI, base64), as the box's /v1/pair expects. */
 async function newDeviceKey() {
   const pair = await crypto.subtle.generateKey(ALG, false, ["sign", "verify"]);
-  await idb({ write: true, value: pair });
-  return b64(await crypto.subtle.exportKey("spki", pair.publicKey));
+  return { pair, key: b64(await crypto.subtle.exportKey("spki", pair.publicKey)) };
 }
+const saveDeviceKey = pair => idb({ write: true, value: pair });
 
 /** WebCrypto signs as r||s; the box (Python cryptography) reads DER. */
 function rawToDer(raw) {
@@ -61,8 +61,8 @@ function derToRaw(der) {
   return out;
 }
 
-async function signDevice(text) {
-  const pair = await idb({});
+async function signDevice(text, trial) {
+  const pair = trial || await idb({});
   if (!pair) return null;
   const raw = new Uint8Array(await crypto.subtle.sign(SIGN, pair.privateKey, new TextEncoder().encode(text)));
   return b64(rawToDer(raw));

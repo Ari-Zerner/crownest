@@ -22,6 +22,10 @@ object PrivatePages {
         val id = p.getString("doc")
         check(ID.matches(id)) { "bad page id" }
         val f = File(dir(c), "$id.json")
+        val made = p.getLong("made")
+        val times = c.getSharedPreferences("seafox-private-pages", Context.MODE_PRIVATE)
+        if (times.getLong(id, 0) > made) return "older"   // a late older version can't replace a newer one or bring back a removed page
+        times.edit().putLong(id, made).commit()
         if (p.optBoolean("gone")) { f.delete(); return "removed" }
         val html = p.getString("html")
         check(html.length <= MAX_HTML) { "size" }
