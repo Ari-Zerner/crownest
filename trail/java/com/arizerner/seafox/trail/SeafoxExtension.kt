@@ -42,7 +42,7 @@ object SeafoxExtension {
                         val m = message as? JSONObject ?: return null
                         return when (m.optString("op")) {
                             "panel" -> { openPanel(app, m.optString("url")); null }
-                            "share-key" -> ShareKeys.get(app, m.optString("id"))
+                            "share-key" -> ShareKeys.get(app, m.optString("id")) ?: run { Trail.get(app).fetchSoon(); null }   // not here (yet): a reload can have it
                             "doc" -> PrivatePages.get(app, m.optString("id")) ?: JSONObject().put("missing", true).also { Trail.get(app).fetchSoon() }
                             else -> null
                         }
