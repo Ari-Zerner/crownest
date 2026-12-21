@@ -3,6 +3,7 @@
 # The same key is Play's app signing key (registered with pepk). Usage: play.sh [RUN_ID]; prints the signed AAB's path.
 set -euo pipefail
 . "$(dirname "$0")/ci-guard.sh"   # sets REPO, R, SHA
+for d in /root/.cache/crownest/play-*/; do [[ "$d" =~ ^/root/\.cache/crownest/play-[0-9]+/$ ]] && rm -rf -- "$d"; done   # only the newest AAB (disk)
 OUT=/root/.cache/crownest/play-$R; rm -rf "$OUT"; mkdir -p -m 700 "$OUT"
 gh run download "$R" -R $REPO -n crownest-play-unsigned -D "$OUT/in" >/dev/null
 IN=$(ls "$OUT"/in/*.aab | head -1)

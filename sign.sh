@@ -15,4 +15,7 @@ apksigner sign --ks /root/.config/crownest-android/crownest.keystore --ks-key-al
 unset KEYSTORE_PASS
 rm -f "$OUT/aligned.apk"
 apksigner verify "$OUT/CrowNest-$R.apk"
+rm -rf "$OUT/in"   # the signed APK is all that's kept
+# Keep the newest 3 signed builds (apk-check compares with the last); each is ~134 MB and the box's disk is small (@ops, 2026-12-21).
+ls -dt /root/.cache/crownest/[0-9]*/ 2>/dev/null | tail -n +4 | while read -r d; do [[ "$d" =~ ^/root/\.cache/crownest/[0-9]+/$ ]] && rm -rf -- "$d"; done
 echo "$OUT/CrowNest-$R.apk"
