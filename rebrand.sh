@@ -200,6 +200,10 @@ rep $TT/data/TabsSnapshotMapper.kt '    if (!assignedGroup.metaData.closed && as
 rep $TT/redux/middleware/TabStorageMiddleware.kt '                scope.launch { tabDataCoordinator.closeTabGroup(tabGroupId = action.group.id) }' '                mainScope.launch { store.dispatch(TabGroupAction.DeleteClicked(action.group)) }'
 rep $TT/ui/tabstray/TabsTray.kt '    val shouldShowTabGroupsPage = state.config.tabGroupsEnabled' '    val shouldShowTabGroupsPage = false'
 rep $TT/ui/banner/TabsTrayBanner.kt '                shouldShowTabGroupsPage = state.config.tabGroupsEnabled,' '                shouldShowTabGroupsPage = false,'
+# A group left with one tab turns back into a plain tab (Ari, #browser 2026-12-22: "Tab groups should automatically ungroup when they
+# have only one tab"); trail/LoneTabGroups.kt has the rule, trail/LoneTabGroupWatch.kt follows the tab data from app start.
+rep $F/src/main/java/org/mozilla/fenix/FenixApplication.kt '        components.tabDataCoordinator.initialize()' '        components.tabDataCoordinator.initialize()
+        com.arizerner.seafox.trail.LoneTabGroupWatch.start(components.tabDataCoordinator, applicationScope)'
 # Off-history tabs get their own section at the top of the tab grid (Ari, #browser 7940: "it should be clearer when a tab is
 # off-history, maybe a separate section like private tabs get"). It is Firefox's inactive-tabs section, retitled and open by
 # default (Seafox turns inactive tabs off): no auto-close prompt or tip; its close-all button closes the off-history tabs.
