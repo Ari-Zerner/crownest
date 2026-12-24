@@ -67,7 +67,7 @@ async function privatePage(id) {
   let p;
   try {
     p = await Promise.race([
-      browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id }),
+      browser.runtime.sendNativeMessage("seafox_bg", { op: "doc", id }).then(fromSeafox),
       new Promise(ok => setTimeout(() => ok({ error: "Seafox didn't answer" }), 5000)),
     ]);
   } catch (e) {
@@ -94,6 +94,9 @@ browser.webRequest.onBeforeRequest.addListener(details => {
   return {};
 }, { urls: ["https://seafox.arizerner.com/p/*", "https://crownest.arizerner.com/p/*"], types: ["main_frame"] }, ["blocking"]);
 
+/** Seafox's answers are JSON text (GeckoView can't pass objects back), or null. */
+function fromSeafox(a) { return typeof a === "string" ? JSON.parse(a) : null; }
+
 diag = (e, d) => browser.runtime.sendNativeMessage("seafox_bg", { op: "diag", e, ...d }).catch(() => {});
 
 // Which sites have a grant: Seafox says so over this port when it opens, and again whenever the list changes.
@@ -107,8 +110,9 @@ function hearSites(tries = 0) {
 }
 hearSites();
 
+const LATE = {};
 const askSeafox = (msg, ms) => Promise.race([
-  browser.runtime.sendNativeMessage("seafox_bg", msg),
-  new Promise(ok => setTimeout(ok, ms)),   // no answer: the page's own password or sign-in, rather than a hang
-]);
+  browser.runtime.sendNativeMessage("seafox_bg", msg).then(fromSeafox),
+  new Promise(ok => setTimeout(ok, ms, LATE)),   // no answer: the page's own password or sign-in, rather than a hang
+]).then(a => a === LATE ? (diag("no-answer", { ms }), null) : a);
 openLockedPages(async url => ((await askSeafox({ op: "grant-key", url }, 2000)) || {}).k || null);

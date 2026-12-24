@@ -47,8 +47,10 @@ object SeafoxExtension {
                     override fun onPortConnected(port: Port) { background = port; Diag.add(app, "port"); tellSites(app) }
                     override fun onPortDisconnected(port: Port) { background = null }
 
-                    override fun onMessage(message: Any, source: EngineSession?): Any? {
-                        val m = message as? JSONObject ?: return null
+                    // Answers go back as JSON text: GeckoView can't pass a JSONObject back, it drops it and the extension never hears.
+                    override fun onMessage(message: Any, source: EngineSession?): Any? = (message as? JSONObject)?.let(::answer)?.toString()
+
+                    private fun answer(m: JSONObject): JSONObject? {
                         return when (m.optString("op")) {
                             "panel" -> { openPanel(app, m.optString("url")); null }
                             "grant-key" -> Grants.key(app, m.optString("url")).also { Diag.add(app, "key-asked", "n" to (if (it == null) 0 else 1)) }
